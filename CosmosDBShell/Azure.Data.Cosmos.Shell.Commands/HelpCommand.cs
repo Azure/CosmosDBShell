@@ -368,8 +368,8 @@ internal class HelpCommand : CosmosCommand
 
             if (mcpRestriction is not null)
             {
-                ShellInterpreter.Instance.Output.WriteLine(ShellMessageKind.Result);
-                ShellInterpreter.Instance.Output.WriteLine(ShellMessageKind.Result, INDENT + mcpRestriction);
+                ShellInterpreter.WriteLine();
+                ShellInterpreter.WriteLine(INDENT + mcpRestriction);
             }
         };
 
