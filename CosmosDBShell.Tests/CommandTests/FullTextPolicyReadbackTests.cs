@@ -136,12 +136,12 @@ public class FullTextPolicyReadbackTests
         metadata.Resource.Returns(JsonConvert.DeserializeObject<ContainerProperties>(resourceJson)!);
         metadata.Headers.Returns(new Headers());
         metadata.StatusCode.Returns(HttpStatusCode.OK);
-        if (!arm && failureStatus.HasValue)
+        if (!arm && failureStatus is int dataPlaneStatusCode)
         {
             container.ReadContainerAsync(Arg.Any<ContainerRequestOptions>(), Arg.Any<CancellationToken>())
                 .Returns(
                     _ => Task.FromResult(metadata),
-                    _ => Task.FromException<ContainerResponse>(new CosmosException("metadata unavailable", (HttpStatusCode)failureStatus.Value, 0, "test", 0)));
+                    _ => Task.FromException<ContainerResponse>(new CosmosException("metadata unavailable", (HttpStatusCode)dataPlaneStatusCode, 0, "test", 0)));
         }
         else
         {
@@ -167,12 +167,12 @@ public class FullTextPolicyReadbackTests
         armContainer.Data.Returns(CosmosArmResourceProvider.ReadArmModel<CosmosDBSqlContainerData>(
             """{"properties":{"resource":""" + resourceJson + "}}"));
         NullableResponse<CosmosDBSqlContainerResource> containerResponse = Response.FromValue(armContainer, Substitute.For<Response>());
-        if (failureStatus.HasValue)
+        if (failureStatus is int armStatusCode)
         {
             containers.GetIfExistsAsync("Items", Arg.Any<CancellationToken>())
                 .Returns(
                     _ => Task.FromResult(containerResponse),
-                    _ => Task.FromException<NullableResponse<CosmosDBSqlContainerResource>>(new RequestFailedException(failureStatus.Value, "metadata unavailable")));
+                    _ => Task.FromException<NullableResponse<CosmosDBSqlContainerResource>>(new RequestFailedException(armStatusCode, "metadata unavailable")));
         }
         else
         {
