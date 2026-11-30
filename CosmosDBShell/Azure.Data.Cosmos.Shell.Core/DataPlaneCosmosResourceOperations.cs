@@ -9,6 +9,7 @@ using System.Runtime.CompilerServices;
 using Azure.Data.Cosmos.Shell.Util;
 using Microsoft.Azure.Cosmos;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 internal sealed class DataPlaneCosmosResourceOperations(CosmosClient client) : ICosmosResourceOperations
 {
@@ -166,16 +167,27 @@ internal sealed class DataPlaneCosmosResourceOperations(CosmosClient client) : I
 
     public async Task<ContainerSettingsView> GetContainerSettingsAsync(string databaseName, string containerName, CancellationToken token)
     {
-        var dpResponse = await client.GetDatabase(databaseName).GetContainer(containerName).ReadContainerAsync(cancellationToken: token);
-        RequestChargeContext.Record(dpResponse.RequestCharge);
-        var properties = GetContainerPropertiesOrThrow(dpResponse);
+        var container = client.GetDatabase(databaseName).GetContainer(containerName);
+        using var dpResponse = await container.ReadContainerStreamAsync(cancellationToken: token);
+        dpResponse.EnsureSuccessStatusCode();
+        RequestChargeContext.Record(dpResponse.Headers.RequestCharge);
+        if (dpResponse.Content is null)
+        {
+            throw new ShellException(MessageService.GetString("error-unable_to_read_container"));
+        }
+
+        using var streamReader = new StreamReader(dpResponse.Content);
+        using var jsonReader = new JsonTextReader(streamReader) { DateParseHandling = DateParseHandling.None };
+        var resource = await JObject.LoadAsync(jsonReader, token);
+        var properties = resource.ToObject<ContainerProperties>()
+            ?? throw new ShellException(MessageService.GetString("error-unable_to_read_container"));
         int? dpMin = null;
         int? dpMax = null;
         ThroughputAvailability dpAvailability = ThroughputAvailability.Available;
         string? dpError = null;
         try
         {
-            var throughputResponse = await client.GetDatabase(databaseName).GetContainer(containerName).ReadThroughputAsync(new RequestOptions(), token);
+            var throughputResponse = await container.ReadThroughputAsync(new RequestOptions(), token);
             RequestChargeContext.Record(throughputResponse.RequestCharge);
             dpMin = throughputResponse.MinThroughput;
             dpMax = throughputResponse.Resource?.AutoscaleMaxThroughput ?? throughputResponse.Resource?.Throughput ?? dpMin;
@@ -226,6 +238,8 @@ internal sealed class DataPlaneCosmosResourceOperations(CosmosClient client) : I
                 indexingPolicy.VectorIndexes?.Count ?? 0);
         }
 
+        // The SDK getter creates an empty policy if the service omitted it.
+        var uniqueKeyPolicy = ContainerUniqueKeyPolicyView.FromResource(resource);
         return new ContainerSettingsView(
             properties.Id,
             properties.PartitionKeyPaths?.ToArray() ?? (properties.PartitionKeyPath != null ? [properties.PartitionKeyPath] : []),
@@ -236,7 +250,8 @@ internal sealed class DataPlaneCosmosResourceOperations(CosmosClient client) : I
             dpError,
             geospatialType,
             fullTextView,
-            indexingView);
+            indexingView,
+            uniqueKeyPolicy);
     }
 
     public async Task<string> GetIndexingPolicyJsonAsync(string databaseName, string containerName, CancellationToken token)

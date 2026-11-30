@@ -14,4 +14,5 @@ internal sealed record ContainerSettingsView(
     string? ThroughputErrorMessage,
     string? GeospatialType,
     ContainerFullTextPolicyView? FullTextPolicy,
-    ContainerIndexingPolicyView? IndexingPolicy);
+    ContainerIndexingPolicyView? IndexingPolicy,
+    ContainerUniqueKeyPolicyView? UniqueKeyPolicy);
