@@ -93,26 +93,13 @@ internal sealed class DataPlaneCosmosResourceOperations(CosmosClient client) : I
         string databaseName,
         string containerName,
         IReadOnlyList<string> partitionKeyPaths,
-        string? uniqueKey,
+        IReadOnlyList<IReadOnlyList<string>>? uniqueKeys,
         string? indexPolicyJson,
         string? scale,
         int? maxRu,
         CancellationToken token)
     {
-        var props = partitionKeyPaths.Count > 1
-            ? new ContainerProperties(containerName, partitionKeyPaths.ToList())
-            : new ContainerProperties(containerName, partitionKeyPaths[0]);
-
-        if (!string.IsNullOrWhiteSpace(uniqueKey))
-        {
-            var key = new UniqueKey();
-            foreach (var path in uniqueKey.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
-            {
-                key.Paths.Add(path);
-            }
-
-            props.UniqueKeyPolicy.UniqueKeys.Add(key);
-        }
+        var props = BuildContainerProperties(containerName, partitionKeyPaths, uniqueKeys);
 
         if (!string.IsNullOrWhiteSpace(indexPolicyJson))
         {
@@ -125,6 +112,11 @@ internal sealed class DataPlaneCosmosResourceOperations(CosmosClient client) : I
             maxRu,
             throughput => database.CreateContainerIfNotExistsAsync(props, throughput, cancellationToken: token));
         RequestChargeContext.Record(response.RequestCharge);
+        if (response.StatusCode == HttpStatusCode.OK && uniqueKeys is { Count: > 0 })
+        {
+            throw new ExistingContainerUniqueKeyPolicyException();
+        }
+
         if (response.StatusCode == HttpStatusCode.OK && CreationThroughput.IsSpecified(scale, maxRu))
         {
             await ValidateExistingResourceThroughputAsync(
@@ -132,6 +124,29 @@ internal sealed class DataPlaneCosmosResourceOperations(CosmosClient client) : I
         }
 
         return new ResourceCreationResult(response.Container.Id, ToCreationOutcome(response.StatusCode));
+    }
+
+    internal static ContainerProperties BuildContainerProperties(
+        string containerName,
+        IReadOnlyList<string> partitionKeyPaths,
+        IReadOnlyList<IReadOnlyList<string>>? uniqueKeys)
+    {
+        var properties = partitionKeyPaths.Count > 1
+            ? new ContainerProperties(containerName, partitionKeyPaths.ToList())
+            : new ContainerProperties(containerName, partitionKeyPaths[0]);
+
+        foreach (var constraint in uniqueKeys ?? [])
+        {
+            var key = new UniqueKey();
+            foreach (var path in constraint)
+            {
+                key.Paths.Add(path);
+            }
+
+            properties.UniqueKeyPolicy.UniqueKeys.Add(key);
+        }
+
+        return properties;
     }
 
     public async Task DeleteDatabaseAsync(string databaseName, CancellationToken token)
