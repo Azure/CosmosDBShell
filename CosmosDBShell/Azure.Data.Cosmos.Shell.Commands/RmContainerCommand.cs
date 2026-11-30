@@ -98,7 +98,9 @@ internal class RmContainerCommand : CosmosCommand, IStateVisitor<ExitCode, Shell
                     return 0;
                 }
 
-                if (this.Force == true || ShellInterpreter.Confirm("command-rmcon-confirm_container_deletion", shell))
+                if (this.Force == true
+                    || ReferenceEquals(this.Outcome?.McpApprovedCommand, this)
+                    || ShellInterpreter.Confirm("command-rmcon-confirm_container_deletion", shell))
                 {
                     await CosmosResourceFacade.DeleteContainerAsync(state, databaseName, containerName, token);
                     CosmosCompleteCommand.ClearContainers();
