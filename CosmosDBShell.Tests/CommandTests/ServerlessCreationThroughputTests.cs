@@ -22,6 +22,108 @@ using NSubstitute.ExceptionExtensions;
 public class ServerlessCreationThroughputTests
 {
     private const string ServerlessMessage = "Setting offer throughput or autopilot on container is not supported for serverless accounts.";
+    private const string UniqueKeysJson = """{"uniqueKeys":[{"paths":["/sku"]},{"paths":["/supplier","/externalCode"]}]}""";
+
+    [Theory]
+    [InlineData("mkcon")]
+    [InlineData("create container")]
+    public async Task ContainerCommand_BindsUniquePolicyAndPreservesConstraintsOnDataPlane(string command)
+    {
+        using var shell = ShellInterpreter.CreateInstance();
+        var (client, database) = CreateDataPlaneClient();
+        shell.State = new DatabaseState("db", client);
+        ContainerProperties? sent = null;
+        var created = Substitute.For<ContainerResponse>();
+        created.StatusCode.Returns(HttpStatusCode.Created);
+        created.Container.Id.Returns("Items");
+        database.CreateContainerIfNotExistsAsync(
+            Arg.Do<ContainerProperties>(properties => sent = properties),
+            Arg.Any<ThroughputProperties>(), Arg.Any<RequestOptions>(), Arg.Any<CancellationToken>()).Returns(created);
+
+        var result = await shell.ExecuteCommandAsync(
+            $"{command} Items /tenantId --unique_key_policy='{UniqueKeysJson}'", TestContext.Current.CancellationToken);
+
+        Assert.False(result.IsError);
+        Assert.NotNull(sent);
+        Assert.Collection(sent.UniqueKeyPolicy.UniqueKeys,
+            key => Assert.Equal(["/sku"], key.Paths),
+            key => Assert.Equal(["/supplier", "/externalCode"], key.Paths));
+    }
+
+    [Fact]
+    public async Task DataPlaneCreateContainer_WithUniqueKeys_RejectsExistingContainer()
+    {
+        using var shell = ShellInterpreter.CreateInstance();
+        var (client, database) = CreateDataPlaneClient();
+        shell.State = new DatabaseState("db", client);
+        var existing = Substitute.For<ContainerResponse>();
+        existing.StatusCode.Returns(HttpStatusCode.OK);
+        database.CreateContainerIfNotExistsAsync(
+            Arg.Any<ContainerProperties>(), Arg.Any<ThroughputProperties>(), Arg.Any<RequestOptions>(), Arg.Any<CancellationToken>()).Returns(existing);
+
+        var command = new MakeContainerCommand { Name = "Items", PartitionKey = "/pk", UniqueKeyPolicy = UniqueKeysJson };
+        var error = await Assert.ThrowsAsync<CommandException>(
+            () => command.ExecuteAsync(shell, new CommandState(), "mkcon", TestContext.Current.CancellationToken));
+
+        Assert.Contains("already exists", error.Message);
+        Assert.IsType<ExistingContainerUniqueKeyPolicyException>(error.InnerException);
+    }
+
+    [Theory]
+    [InlineData("", null)]
+    [InlineData("null", null)]
+    [InlineData("""{"uniqueKeys":[]}""", null)]
+    [InlineData("""{"uniqueKeys":[{"paths":[]}]}""", null)]
+    [InlineData("""{"uniqueKeys":[{"paths":["sku"]}]}""", null)]
+    [InlineData("""{"uniqueKeys":[{"paths":[12]}]}""", null)]
+    [InlineData("""{"uniqueKeys":[{"paths":["/\uD800"]}]}""", null)]
+    [InlineData("""{"uniqueKeys":[{"paths":["/\uDC00"]}]}""", null)]
+    [InlineData("""{"uniqueKeys":[{"paths":["/sku","/sku"]}]}""", null)]
+    [InlineData(UniqueKeysJson, "/id")]
+    public async Task Mkcon_InvalidUniqueKeyPolicy_IsRejectedBeforeBackendAccess(string json, string? legacy)
+    {
+        using var shell = ShellInterpreter.CreateInstance();
+        var client = Substitute.For<CosmosClient>();
+        shell.State = new DatabaseState("db", client);
+        var command = new MakeContainerCommand { Name = "Items", PartitionKey = "/pk", UniqueKeyPolicy = json, UniqueKey = legacy };
+
+        await Assert.ThrowsAsync<CommandException>(
+            () => command.ExecuteAsync(shell, new CommandState(), "mkcon", TestContext.Current.CancellationToken));
+
+        client.DidNotReceiveWithAnyArgs().GetDatabase(default!);
+    }
+
+    [Fact]
+    public void UniqueKeyPolicy_DecodesValidSurrogatePairInPath()
+    {
+        var keys = ContainerUniqueKeyPolicy.Parse(null, """{"uniqueKeys":[{"paths":["/\uD83D\uDE80"]}]}""");
+
+        Assert.Equal("/\U0001F680", Assert.Single(Assert.Single(keys)));
+    }
+
+    [Theory]
+    [InlineData(10, 8, false)]
+    [InlineData(10, 7, true)]
+    [InlineData(11, 1, false)]
+    public void UniqueKeyPolicy_EnforcesServiceLimits(int constraints, int firstPathCount, bool valid)
+    {
+        var json = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            uniqueKeys = Enumerable.Range(0, constraints).Select(i => new
+            {
+                paths = Enumerable.Range(0, i == 0 ? firstPathCount : 1).Select(j => $"/p{i}_{j}"),
+            }),
+        });
+
+        if (valid)
+        {
+            Assert.Equal(constraints, ContainerUniqueKeyPolicy.Parse(null, json).Count);
+        }
+        else
+        {
+            Assert.Throws<CommandException>(() => ContainerUniqueKeyPolicy.Parse(null, json));
+        }
+    }
 
     [Fact]
     public void CreateUpdateConfig_ServerlessWithoutOptions_OmitsThroughput()
@@ -141,14 +243,33 @@ public class ServerlessCreationThroughputTests
             .Returns(Substitute.For<ArmOperation<CosmosDBSqlContainerResource>>());
 
         await CosmosArmResourceProvider.CreateContainerAsync(
-            context, "db", "Items", ["/tenantId", "/userId"], "/email", null, null, null, TestContext.Current.CancellationToken);
+            context, "db", "Items", ["/tenantId", "/userId"], [["/email"], ["/supplier", "/externalCode"]], null, null, null, TestContext.Current.CancellationToken);
 
         var json = CosmosArmResourceProvider.WriteArmModel(Assert.IsType<CosmosDBSqlContainerCreateOrUpdateContent>(sent));
         Assert.DoesNotContain("throughput", json, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("autoscaleSettings", json, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("/tenantId", json);
         Assert.Contains("/userId", json);
-        Assert.Contains("/email", json);
+        using var document = System.Text.Json.JsonDocument.Parse(json);
+        var keys = document.RootElement.GetProperty("properties").GetProperty("resource").GetProperty("uniqueKeyPolicy").GetProperty("uniqueKeys");
+        Assert.Equal(2, keys.GetArrayLength());
+        Assert.Equal("/email", Assert.Single(keys[0].GetProperty("paths").EnumerateArray()).GetString());
+        Assert.Equal(new[] { "/supplier", "/externalCode" }, keys[1].GetProperty("paths").EnumerateArray().Select(p => p.GetString()));
+    }
+
+    [Fact]
+    public async Task ArmCreateContainer_WithUniqueKeys_RejectsExistingContainerBeforePut()
+    {
+        var (context, containers) = CreateArmContainerContext(Provisioned());
+        var existing = Substitute.For<CosmosDBSqlContainerResource>();
+        containers.GetIfExistsAsync("Items", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult<NullableResponse<CosmosDBSqlContainerResource>>(Response.FromValue(existing, Substitute.For<Response>())));
+        var token = TestContext.Current.CancellationToken;
+
+        await Assert.ThrowsAsync<ExistingContainerUniqueKeyPolicyException>(() => CosmosArmResourceProvider.CreateContainerAsync(
+            context, "db", "Items", ["/pk"], [["/sku"], ["/externalCode"]], null, null, null, token));
+
+        await containers.DidNotReceiveWithAnyArgs().CreateOrUpdateAsync(default, default!, default!, token);
     }
 
     [Fact]
@@ -466,6 +587,7 @@ public class ServerlessCreationThroughputTests
     private static (CosmosClient Client, Database Database) CreateDataPlaneClient()
     {
         var client = Substitute.For<CosmosClient>();
+        client.Endpoint.Returns(new Uri("https://example.documents.azure.com"));
         var database = Substitute.For<Database>();
         var existing = Substitute.For<DatabaseResponse>();
         existing.StatusCode.Returns(HttpStatusCode.OK);
@@ -492,6 +614,8 @@ public class ServerlessCreationThroughputTests
             .Returns(Task.FromResult<NullableResponse<CosmosDBSqlDatabaseResource>>(
                 Response.FromValue(database, Substitute.For<Response>())));
         var containers = Substitute.For<CosmosDBSqlContainerCollection>();
+        containers.GetIfExistsAsync("Items", Arg.Any<CancellationToken>())
+            .Returns(Task.FromResult(Substitute.For<NullableResponse<CosmosDBSqlContainerResource>>()));
         database.GetCosmosDBSqlContainers().Returns(containers);
         return (context, containers);
     }
