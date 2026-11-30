@@ -44,6 +44,20 @@ internal class CommandFactory(Type commandType, CosmosCommandAttribute attr)
     /// </summary>
     public bool McpRestricted { get => this.McpAnnotation?.Restricted ?? false; }
 
+    internal bool McpConfirmable => this.McpAnnotation is { Restricted: true, Confirmable: true };
+
+    internal string? McpRestrictionDescription => this.McpAnnotation switch
+    {
+        { Restricted: true, Confirmable: true } => MessageService.GetString(this.CommandName switch
+        {
+            "bulk" => "command-bulk-mcp-help",
+            "import" or "export" => "help-mcp-file-transfer",
+            _ => "help-mcp-confirmable",
+        }),
+        { Restricted: true } => MessageService.GetString("help-mcp-interactive-only"),
+        _ => null,
+    };
+
     /// <summary>
     /// Gets a value indicating whether the command returns bounded, resumable pages over MCP.
     /// </summary>
