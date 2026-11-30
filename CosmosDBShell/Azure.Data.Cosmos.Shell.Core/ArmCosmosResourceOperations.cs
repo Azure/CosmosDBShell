@@ -134,6 +134,14 @@ internal sealed class ArmCosmosResourceOperations(ArmCosmosContext context) : IC
         }
 
         var armResource = resource.Data.Resource;
+        ContainerFullTextPolicyView? fullTextView = null;
+        if (armResource.FullTextPolicy is { } fullTextPolicy)
+        {
+            fullTextView = new ContainerFullTextPolicyView(
+                fullTextPolicy.DefaultLanguage,
+                fullTextPolicy.FullTextPaths.Select(p => new ContainerFullTextPathView(p.Path, p.Language)).ToArray());
+        }
+
         ContainerIndexingPolicyView? indexingView = null;
         if (armResource.IndexingPolicy is { } indexingPolicy)
         {
@@ -156,7 +164,7 @@ internal sealed class ArmCosmosResourceOperations(ArmCosmosContext context) : IC
             throughputAvailability,
             throughputError,
             GeospatialType: null,
-            FullTextPolicy: null,
+            FullTextPolicy: fullTextView,
             IndexingPolicy: indexingView);
     }
 
