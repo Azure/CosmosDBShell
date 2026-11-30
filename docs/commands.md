@@ -1886,6 +1886,19 @@ Manager control-plane operations do not consume Cosmos DB request units. When
 `$sessionRequestChargeWarningThreshold` is positive, `session.requestChargeWarningThreshold` reports the
 configured warning threshold. This command is read-only.
 
+Container JSON and MCP results include `fullTextPolicyDetails`, containing the
+observed `defaultLanguage` and `fullTextPaths` entries (`path` and `language`).
+This is available on both data-plane and Azure Resource Manager connections.
+An observed absent policy is represented by `fullTextPolicyDetails: null`; a
+failed or unsupported container-metadata read returns an error, not an absent
+policy. A configured policy with no paths still returns an object with an empty
+`fullTextPaths` array.
+
+For compatibility, `fullTextPolicy` retains its existing path-array shape and
+is omitted when no policy is present. Consumers needing the complete policy
+should use the additive `fullTextPolicyDetails` field; consumers requiring an
+exact set of JSON fields must accept this new field.
+
 ### help
 
 Show help for commands.
