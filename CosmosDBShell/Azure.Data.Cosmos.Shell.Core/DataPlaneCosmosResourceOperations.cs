@@ -97,7 +97,8 @@ internal sealed class DataPlaneCosmosResourceOperations(CosmosClient client) : I
         string? indexPolicyJson,
         string? scale,
         int? maxRu,
-        CancellationToken token)
+        CancellationToken token,
+        FullTextPolicy? fullTextPolicy = null)
     {
         var props = partitionKeyPaths.Count > 1
             ? new ContainerProperties(containerName, partitionKeyPaths.ToList())
@@ -117,6 +118,11 @@ internal sealed class DataPlaneCosmosResourceOperations(CosmosClient client) : I
         if (!string.IsNullOrWhiteSpace(indexPolicyJson))
         {
             props.IndexingPolicy = ParseIndexingPolicy(indexPolicyJson);
+        }
+
+        if (fullTextPolicy is not null)
+        {
+            props.FullTextPolicy = fullTextPolicy;
         }
 
         var database = client.GetDatabase(databaseName);

@@ -9,6 +9,21 @@ using Azure.Data.Cosmos.Shell.Core;
 
 public class MakeContainerCommandTests
 {
+    [Theory]
+    [InlineData("{")]
+    [InlineData("null")]
+    [InlineData("""{"defaultLanguage":" ","fullTextPaths":[{"path":"/description","language":"en-US"}]}""")]
+    [InlineData("""{"defaultLanguage":"en-US","fullTextPaths":[]}""")]
+    [InlineData("""{"defaultLanguage":"en-US","fullTextPaths":[{"path":"description","language":"en-US"}]}""")]
+    [InlineData("""{"defaultLanguage":"en-US","fullTextPaths":[{"path":"/description"}]}""")]
+    [InlineData("""{"defaultLanguage":"en-US","fullTextPaths":[{"path":"/description","language":"en-US","unexpected":true}]}""")]
+    [InlineData("""{"defaultLanguage":"en-US","fullTextPaths":[{"path":"/description","language":"en-US"},{"path":"/description","language":"fr-FR"}]}""")]
+    public void FullTextPolicy_RejectsInvalidInput(string json)
+    {
+        Assert.ThrowsAny<System.Text.Json.JsonException>(() =>
+            Azure.Data.Cosmos.Shell.Core.ContainerFullTextPolicyInput.Parse(json));
+    }
+
     [Fact]
     public void CreateContainerProperties_HierarchicalPartitionKey_KeepsAllPaths()
     {

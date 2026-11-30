@@ -53,6 +53,9 @@ internal class MakeContainerCommand : CosmosCommand, IStateVisitor<CommandState,
     [CosmosOption("index_policy", "ip")]
     public string? IndexPolicy { get; init; }
 
+    [CosmosOption(ContainerFullTextPolicyInput.OptionName)]
+    public string? FullTextPolicyJson { get; init; }
+
     public async override Task<CommandState> ExecuteAsync(ShellInterpreter shell, CommandState commandState, string commandText, CancellationToken token)
     {
         return await shell.State.AcceptAsync(this, shell, token);
@@ -146,6 +149,24 @@ internal class MakeContainerCommand : CosmosCommand, IStateVisitor<CommandState,
 
     private async Task<CommandState> CreateContainerInDatabaseAsync(ConnectedState state, ShellInterpreter shell, string databaseName, CancellationToken token)
     {
+        FullTextPolicy? fullTextPolicy = null;
+        if (this.FullTextPolicyJson is not null)
+        {
+            try
+            {
+                fullTextPolicy = ContainerFullTextPolicyInput.Parse(this.FullTextPolicyJson);
+            }
+            catch (Exception ex) when (ex is JsonException or ArgumentException)
+            {
+                throw CommandException.Usage("mkcon", MessageService.GetArgsString("command-mkcon-error-invalid-full-text-policy", "detail", ex.Message), ex);
+            }
+
+            if (state.ArmContext is not null)
+            {
+                throw CommandException.Usage("mkcon", MessageService.GetString("command-mkcon-error-full-text-policy-arm"));
+            }
+        }
+
         // Validate database exists
         await ValidateDatabaseExistsAsync(state, databaseName, "mkcon", token);
 
@@ -162,7 +183,8 @@ internal class MakeContainerCommand : CosmosCommand, IStateVisitor<CommandState,
                 this.IndexPolicy,
                 this.Scale,
                 this.MaxRU,
-                token);
+                token,
+                fullTextPolicy);
         }
         catch (InvalidIndexingPolicyJsonException ex)
         {

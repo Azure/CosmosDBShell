@@ -1109,6 +1109,16 @@ Examples:
 
 Unlike `mkdb`, container creation on provisioned accounts still defaults to dedicated autoscale throughput with a maximum of 1000 RU/s. On serverless accounts, omit both options: data-plane connections retry without throughput when the service rejects the default throughput, and ARM connections omit it directly. Explicit `--scale` or `--ru` options are rejected on serverless accounts.
 
+Use `--full-text-policy` with `mkcon` or `create container` to specify the container policy as a quoted JSON object:
+
+```text
+mkcon Products /tenantId --database=ExampleShop --full-text-policy='{"defaultLanguage":"en-US","fullTextPaths":[{"path":"/description","language":"en-US"}]}'
+```
+
+Provide `defaultLanguage` and a non-empty `fullTextPaths` array of `path`/`language` objects. This option is separate from `--index_policy`, which can specify `fullTextIndexes` for the same paths. Use the exact service language codes and check the [Cosmos DB full-text search requirements](https://learn.microsoft.com/azure/cosmos-db/gen-ai/full-text-search), including preview enrollment and regional availability for additional languages. The shell does not enable account features.
+
+The option applies only to new containers on data-plane connections. An existing container is not modified; use `info` to inspect its policy. The ARM route rejects this option because its create-or-update operation does not guarantee create-only behavior.
+
 `create database` follows the `mkdb` defaults; `create container` follows the `mkcon` defaults.
 
 ### rmdb

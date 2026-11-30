@@ -7,6 +7,7 @@ namespace Azure.Data.Cosmos.Shell.Core;
 using System.Linq;
 using System.Net;
 using System.Runtime.CompilerServices;
+using Azure.Data.Cosmos.Shell.Util;
 using global::Azure;
 using global::Azure.ResourceManager.CosmosDB.Models;
 
@@ -70,8 +71,14 @@ internal sealed class ArmCosmosResourceOperations(ArmCosmosContext context) : IC
         string? indexPolicyJson,
         string? scale,
         int? maxRu,
-        CancellationToken token)
+        CancellationToken token,
+        Microsoft.Azure.Cosmos.FullTextPolicy? fullTextPolicy = null)
     {
+        if (fullTextPolicy is not null)
+        {
+            throw new NotSupportedException(MessageService.GetString("command-mkcon-error-full-text-policy-arm"));
+        }
+
         CosmosDBIndexingPolicy? parsedIndex = null;
         if (!string.IsNullOrWhiteSpace(indexPolicyJson))
         {

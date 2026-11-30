@@ -46,12 +46,20 @@ internal class CreateCommand : CosmosCommand
     [CosmosOption("index_policy", "ip")]
     public string? IndexPolicy { get; init; }
 
+    [CosmosOption(ContainerFullTextPolicyInput.OptionName)]
+    public string? FullTextPolicyJson { get; init; }
+
     [CosmosOption("force", "upsert")]
     public bool? Force { get; init; }
 
     public async override Task<CommandState> ExecuteAsync(ShellInterpreter shell, CommandState commandState, string commandText, CancellationToken token)
     {
         var item = (this.Item ?? string.Empty).ToUpper();
+        if (this.FullTextPolicyJson is not null && !IsContainer(item))
+        {
+            throw CommandException.Usage("create", MessageService.GetString("command-create-error-full-text-policy-container-only"));
+        }
+
         if (IsItem(item))
         {
             var mkItemCmd = new MakeItemCommand()
@@ -93,6 +101,7 @@ internal class CreateCommand : CosmosCommand
                     MaxRU = this.MaxRU,
                     Database = this.Database,
                     IndexPolicy = this.IndexPolicy,
+                    FullTextPolicyJson = this.FullTextPolicyJson,
                 },
                 shell,
                 token);
