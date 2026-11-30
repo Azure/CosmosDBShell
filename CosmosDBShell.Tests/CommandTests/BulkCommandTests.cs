@@ -999,7 +999,7 @@ public class BulkCommandTests
 
         var actual = await Assert.ThrowsAsync<UnauthorizedAccessException>(async () => await run.WaitAsync(timeout.Token));
         Assert.Same(expected, actual);
-        Assert.Equal([0L, 1L], settled);
+        Assert.Equal([0L, 1L], settled.Order());
         Assert.Equal(2, summary.Succeeded);
     }
 
