@@ -31,16 +31,22 @@ public class InfoCommandTests
 {
     private const string GroupedUniqueKeys = """{"uniqueKeys":[{"paths":["/sku"]},{"paths":["/supplierId","/supplierProductCode"]}]}""";
     private const string EmptyUniqueKeys = """{"uniqueKeys":[]}""";
+    private const string MissingConstraintPaths = """{"uniqueKeys":[{"paths":["/sku"]},{}]}""";
+    private const string EmptyConstraintPaths = """{"uniqueKeys":[{"paths":["/sku"]},{"paths":[]}]}""";
 
     [Theory]
     [InlineData(false, GroupedUniqueKeys)]
     [InlineData(false, EmptyUniqueKeys)]
     [InlineData(false, null)]
     [InlineData(false, "{}")]
+    [InlineData(false, MissingConstraintPaths)]
+    [InlineData(false, EmptyConstraintPaths)]
     [InlineData(true, GroupedUniqueKeys)]
     [InlineData(true, EmptyUniqueKeys)]
     [InlineData(true, null)]
     [InlineData(true, "{}")]
+    [InlineData(true, MissingConstraintPaths)]
+    [InlineData(true, EmptyConstraintPaths)]
     public async Task Info_ProjectsObservedUniqueKeyPolicyToCliAndMcp(bool useArm, string? policy)
     {
         const string databaseName = "shop";
@@ -109,7 +115,7 @@ public class InfoCommandTests
             Assert.Equal(3600, output.GetProperty("analyticalTTL").GetInt64());
             Assert.Equal(42, output.GetProperty("documentCount").GetInt64());
             var actual = output.GetProperty("uniqueKeyPolicy");
-            if (policy is null or "{}")
+            if (policy is null or "{}" or MissingConstraintPaths or EmptyConstraintPaths)
             {
                 Assert.Equal(JsonValueKind.Null, actual.ValueKind);
             }
