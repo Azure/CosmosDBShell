@@ -47,7 +47,7 @@ public class FullTextPolicyReadbackTests
 
     [Theory]
     [MemberData(nameof(PolicyCases))]
-    public async Task Info_PreservesCompletePolicyAndLegacyPathsAcrossBackends(bool arm, bool mcp, string? policy)
+    public async Task Info_PreservesCompletePolicyAcrossBackends(bool arm, bool mcp, string? policy)
     {
         using var shell = ShellInterpreter.CreateInstance();
         shell.State = CreateState(arm, policy);
@@ -70,14 +70,16 @@ public class FullTextPolicyReadbackTests
             Assert.Equal(root.GetRawText(), envelope.RootElement.GetProperty("result").GetRawText());
         }
 
-        var details = root.GetProperty("fullTextPolicyDetails");
+        Assert.False(root.TryGetProperty("fullTextPolicyDetails", out _));
+        var details = root.GetProperty("fullTextPolicy");
         if (policy is null || policy == "null")
         {
             Assert.Equal(JsonValueKind.Null, details.ValueKind);
-            Assert.False(root.TryGetProperty("fullTextPolicy", out _));
             return;
         }
 
+        Assert.Equal(JsonValueKind.Object, details.ValueKind);
+        Assert.Equal(2, details.EnumerateObject().Count());
         using var expected = JsonDocument.Parse(policy);
         var expectedLanguage = expected.RootElement.TryGetProperty("defaultLanguage", out var language)
             ? language.GetString()
@@ -96,8 +98,6 @@ public class FullTextPolicyReadbackTests
                 : null;
             Assert.Equal(expectedPathLanguage, paths[i].GetProperty("language").GetString());
         }
-
-        Assert.Equal(details.GetProperty("fullTextPaths").GetRawText(), root.GetProperty("fullTextPolicy").GetRawText());
     }
 
     [Theory]
