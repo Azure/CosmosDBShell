@@ -105,6 +105,13 @@ Server-side programming commands — stored procedures (`sproc`), user-defined f
 
 Transactional batches invoked through MCP must use the one-shot `batch run` subcommand. Stateful batch subcommands (`begin`, `add`, `execute`, `cancel`, `status`, and `show`, including their aliases) are restricted to the interactive shell because MCP tool calls share no client-specific batch state.
 
+Command help and MCP tool descriptions explain whether a restricted command is
+interactive-only or can run through MCP with confirmation. For restricted
+commands, structured `help` includes `mcpConfirmable`: `false` means interactive
+only; `true` means MCP can request confirmation. Per-command help retains the
+`isRestricted` explanation, including any exceptions such as `bulk` dry runs
+without `--save`. The command list retains `mcpRestricted`.
+
 ### Destructive Command Confirmation
 
 Destructive commands (`delete`, `rm`, `rmcon`, `rmdb`) are gated behind an explicit user confirmation. When a client invokes one, the server sends the client an elicitation prompt describing the exact command line and waits for the user's answer before anything runs:
@@ -145,6 +152,8 @@ a filesystem sandbox: other commands, including `bulk` file inputs and theme
 operations, can still access local files. Use only trusted MCP clients.
 
 The MCP confirmation applies even when a command is invoked with a force / no-prompt argument (for example `rmdb OldDB true`). That argument only skips the *interactive shell* prompt; it does not bypass the MCP elicitation gate.
+
+After MCP approval is validated, `rmcon` and `rmdb` run without a second terminal prompt, even on a headless server. Commands entered directly in the shell still prompt unless `force` is set or the command is a dry run.
 
 For single-item deletions, prefer `rm` with `key: "id"`, `partition-key`, and `dry-run: true` first, then repeat the call with the returned `etag` in the `etag` argument. The confirmation prompt shows the `--partition-key` and `--etag` values, and the delete only succeeds if the item still has the reviewed ETag, including when the item changes while the confirmation is pending. See [Deleting a single item safely](commands.md#deleting-a-single-item-safely).
 

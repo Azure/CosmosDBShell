@@ -4,19 +4,136 @@
 
 namespace CosmosShell.Tests;
 
+using System.Net;
 using System.Text.Json;
+using Azure.Data.Cosmos.Shell.Core;
 using Azure.Data.Cosmos.Shell.Mcp;
+using Azure.Data.Cosmos.Shell.States;
 using Azure.Data.Cosmos.Shell.Util;
+using CosmosShell.Tests.CommandTests;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
+using NSubstitute;
 
 [Collection(CosmosShell.Tests.Shell.ThemeStateTestCollection.Name)]
 public class McpConfirmationTests
 {
+    [Theory]
+    [InlineData("rmcon", "accept", null)]
+    [InlineData("rmdb", "accept", null)]
+    [InlineData("rmcon", "accept", "2025-11-25")]
+    [InlineData("rmdb", "accept", "2025-11-25")]
+    [InlineData("rmcon", "decline", null)]
+    [InlineData("rmdb", "decline", null)]
+    [InlineData("rmcon", null, null)]
+    [InlineData("rmdb", null, null)]
+    public async Task ResourceDeletion_OverHttp_RequiresOnlyMcpApproval(string commandName, string? action, string? requestedVersion)
+    {
+        const string databaseName = "ExampleShop";
+        const string containerName = "ScratchProducts";
+        var cosmos = Substitute.For<CosmosClient>();
+        cosmos.Endpoint.Returns(new Uri("https://example.invalid"));
+        var database = Substitute.For<Database>();
+        var container = Substitute.For<Container>();
+        cosmos.GetDatabase(databaseName).Returns(database);
+        cosmos.GetDatabaseQueryIterator<DatabaseProperties>()
+            .Returns(_ => ScriptMocks.SinglePage<DatabaseProperties>([new DatabaseProperties { Id = databaseName }]));
+        var databaseRead = Substitute.For<DatabaseResponse>();
+        databaseRead.StatusCode.Returns(HttpStatusCode.OK);
+        database.ReadAsync(cancellationToken: Arg.Any<CancellationToken>()).Returns(databaseRead);
+        database.GetContainer(containerName).Returns(container);
+        database.GetContainerQueryIterator<ContainerProperties>()
+            .Returns(_ => ScriptMocks.SinglePage<ContainerProperties>([new ContainerProperties(containerName, "/id")]));
+        database.DeleteAsync(cancellationToken: Arg.Any<CancellationToken>()).Returns(Substitute.For<DatabaseResponse>());
+        container.DeleteContainerAsync(cancellationToken: Arg.Any<CancellationToken>()).Returns(Substitute.For<ContainerResponse>());
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+        using var host = McpServer.CreateHost(new Program.CosmosShellOptions { McpPort = 0 });
+        await host.StartAsync(timeout.Token);
+        var shell = ShellInterpreter.Instance;
+        var originalState = shell.State;
+        try
+        {
+            shell.State = new ConnectedState(cosmos);
+            var prompts = new List<string?>();
+            var address = host.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+            var transport = new HttpClientTransport(new HttpClientTransportOptions { Endpoint = new Uri(address.TrimEnd('/') + "/") });
+            await using var client = await McpClient.CreateAsync(
+                transport,
+                new McpClientOptions
+                {
+                    ProtocolVersion = requestedVersion,
+                    Handlers = new McpClientHandlers
+                    {
+                        ElicitationHandler = action is null ? null : (request, _) =>
+                        {
+                            prompts.Add(request?.Message);
+                            return ValueTask.FromResult(new ElicitResult { Action = action });
+                        },
+                    },
+                },
+                cancellationToken: timeout.Token);
+
+            var isContainer = commandName == "rmcon";
+            var target = isContainer ? containerName : databaseName;
+            var arguments = new Dictionary<string, object?> { ["name"] = target };
+            if (isContainer)
+            {
+                arguments["database"] = databaseName;
+            }
+
+            var approved = action == "accept";
+            if (!approved)
+            {
+                arguments["force"] = true;
+            }
+
+            // The test host has no interactive console; accepted calls omit force.
+            var result = await client.CallToolAsync(commandName, arguments, cancellationToken: timeout.Token);
+
+            if (action is null)
+            {
+                Assert.Empty(prompts);
+            }
+            else
+            {
+                var prompt = Assert.Single(prompts);
+                Assert.Contains(target, prompt);
+                Assert.Contains(databaseName, prompt);
+                Assert.Contains("example.invalid", prompt);
+            }
+
+            Assert.Equal(!approved, result.IsError == true);
+            using var document = JsonDocument.Parse(Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text);
+            if (approved)
+            {
+                var payload = document.RootElement.GetProperty("result");
+                Assert.True(payload.GetProperty("deleted").GetBoolean());
+                Assert.False(payload.GetProperty("dryRun").GetBoolean());
+                Assert.Equal(target, payload.GetProperty("id").GetString());
+                Assert.Equal(isContainer ? "container" : "database", payload.GetProperty("type").GetString());
+            }
+            else
+            {
+                Assert.False(document.RootElement.TryGetProperty("result", out _));
+            }
+
+            await database.Received(approved && !isContainer ? 1 : 0).DeleteAsync(cancellationToken: Arg.Any<CancellationToken>());
+            await container.Received(approved && isContainer ? 1 : 0).DeleteContainerAsync(cancellationToken: Arg.Any<CancellationToken>());
+        }
+        finally
+        {
+            await host.StopAsync(TestContext.Current.CancellationToken);
+            shell.State = originalState;
+        }
+    }
+
     [Theory]
     [InlineData("import", "accept", null)]
     [InlineData("export", "accept", null)]
