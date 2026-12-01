@@ -103,6 +103,7 @@ internal class HelpCommand : CosmosCommand
             return new CommandState();
         }
 
+        var mcpRestriction = cmd.McpRestrictionDescription;
         Action renderUser = () =>
         {
             if (plain)
@@ -364,6 +365,12 @@ internal class HelpCommand : CosmosCommand
                     }
                 }
             }
+
+            if (mcpRestriction is not null)
+            {
+                ShellInterpreter.WriteLine();
+                ShellInterpreter.WriteLine(INDENT + mcpRestriction);
+            }
         };
 
         var commandState = new CommandState();
@@ -409,13 +416,10 @@ internal class HelpCommand : CosmosCommand
 
         helpJson["options"] = options;
 
-        if (cmd is { McpAnnotation.Restricted: true })
+        if (mcpRestriction is not null)
         {
-            helpJson["isRestricted"] = cmd.CommandName == "bulk"
-                ? MessageService.GetString("command-bulk-mcp-help")
-                : cmd.CommandName is "import" or "export"
-                    ? "Local filesystem access through MCP requires explicit user confirmation."
-                    : "This tool can't be run via MCP. User only.";
+            helpJson["isRestricted"] = mcpRestriction;
+            helpJson["mcpConfirmable"] = cmd!.McpConfirmable;
         }
 
         // Add statements JSON (for parity)
@@ -472,6 +476,7 @@ internal class HelpCommand : CosmosCommand
             if (cmd.McpRestricted)
             {
                 cmdInfo["mcpRestricted"] = true;
+                cmdInfo["mcpConfirmable"] = cmd.McpConfirmable;
             }
 
             var parameterNames = cmd.Parameters.Select(p => p.Name.FirstOrDefault() ?? string.Empty).Where(n => !string.IsNullOrEmpty(n)).ToList();

@@ -105,6 +105,13 @@ Server-side programming commands — stored procedures (`sproc`), user-defined f
 
 Transactional batches invoked through MCP must use the one-shot `batch run` subcommand. Stateful batch subcommands (`begin`, `add`, `execute`, `cancel`, `status`, and `show`, including their aliases) are restricted to the interactive shell because MCP tool calls share no client-specific batch state.
 
+Command help and MCP tool descriptions explain whether a restricted command is
+interactive-only or can run through MCP with confirmation. For restricted
+commands, structured `help` includes `mcpConfirmable`: `false` means interactive
+only; `true` means MCP can request confirmation. Per-command help retains the
+`isRestricted` explanation, including any exceptions such as `bulk` dry runs
+without `--save`. The command list retains `mcpRestricted`.
+
 ### Destructive Command Confirmation
 
 Destructive commands (`delete`, `rm`, `rmcon`, `rmdb`) are gated behind an explicit user confirmation. When a client invokes one, the server sends the client an elicitation prompt describing the exact command line and waits for the user's answer before anything runs:
