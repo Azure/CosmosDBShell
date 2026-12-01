@@ -116,6 +116,7 @@ internal class ThroughputCommand : CosmosCommand, IStateVisitor<CommandState, Sh
             ["throughput"] = view.Throughput,
             ["autoscaleMaxThroughput"] = view.AutoscaleMaxThroughput,
             ["minThroughput"] = view.MinThroughput,
+            ["isReplacePending"] = view.IsReplacePending,
         };
 
         using var jsonDoc = JsonDocument.Parse(root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
@@ -182,6 +183,7 @@ internal class ThroughputCommand : CosmosCommand, IStateVisitor<CommandState, Sh
                 ["throughput"] = current.Throughput,
                 ["autoscaleMaxThroughput"] = current.AutoscaleMaxThroughput,
                 ["minThroughput"] = current.MinThroughput,
+                ["isReplacePending"] = current.IsReplacePending,
             },
             ["planned"] = new JsonObject
             {
