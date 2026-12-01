@@ -820,6 +820,7 @@ internal class ToolOperations
                     try
                     {
                         shell.PrintCommand(commandLine);
+                        commandState.McpApprovedCommand = confirmedVersion.HasValue ? cmd : null;
                         if (cmd is BulkCommand bulk)
                         {
                             bulk.ConfirmationApproved = confirmedVersion.HasValue;
@@ -844,6 +845,7 @@ internal class ToolOperations
                     }
                     finally
                     {
+                        commandState.McpApprovedCommand = null;
                         shell.IsMcpInvocation = previousMcpInvocation;
                         shell.RefreshPrompt();
                     }
