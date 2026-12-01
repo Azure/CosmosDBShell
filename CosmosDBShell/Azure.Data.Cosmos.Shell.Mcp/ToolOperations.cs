@@ -78,30 +78,9 @@ internal class ToolOperations
 
     internal static Tool GetTool(CommandFactory command)
     {
-        var descriptionParts = new[] { command.Description, command.McpDescription }
+        var descriptionParts = new[] { command.Description, command.McpDescription, command.McpRestrictionDescription }
             .Where(part => !string.IsNullOrWhiteSpace(part));
         var description = string.Join("\n", descriptionParts);
-
-        if (command.McpRestricted)
-        {
-            if (description.Length > 0)
-            {
-                description += "\n";
-            }
-
-            if (RequiresConfirmation(command))
-            {
-                description += command.CommandName is "import" or "export"
-                    ? "Warning: This command transfers data between local files and Cosmos DB and requires explicit user confirmation before it runs, including import dry runs and forced exports. Imports can upload sensitive file contents and exports can overwrite local files. If the client cannot confirm, the command is refused."
-                    : command.CommandName == "bulk"
-                        ? "Warning: Bulk writes and dry-run selections that save a plan require explicit user confirmation, even with yes=true. Only dry runs without save skip confirmation and issue no database writes. Bulk operations are not transactions."
-                        : "Warning: This command is destructive. When invoked through MCP it always requires explicit user confirmation before it runs — even when a force or no-prompt argument is supplied. If the client cannot confirm, the command is refused.";
-            }
-            else
-            {
-                description += "Warning: This command is restricted to interactive use and cannot be invoked through MCP. Run it manually in the shell, or call 'help' for this command.";
-            }
-        }
 
         var tool = new Tool
         {
@@ -464,14 +443,6 @@ internal class ToolOperations
         return "string";
     }
 
-    private static bool RequiresConfirmation(CommandFactory command)
-    {
-        var annotation = command.McpAnnotation;
-        return command.McpRestricted
-            && annotation is not null
-            && annotation.Confirmable;
-    }
-
     private static bool IsExplicitJsonNull(JsonElement value)
     {
         return value.ValueKind is JsonValueKind.Null;
@@ -571,7 +542,7 @@ internal class ToolOperations
             return McpResponseFactory.CreateError(errorMessage, ShellInterpreter.Instance.State);
         }
 
-        if (command.McpRestricted && !RequiresConfirmation(command))
+        if (command.McpRestricted && !command.McpConfirmable)
         {
             this.logger?.LogWarning($"Command '{command.CommandName}' is restricted for MCP.");
             return McpResponseFactory.CreateError(
@@ -768,7 +739,7 @@ internal class ToolOperations
         var shell = ShellInterpreter.Instance;
         long? confirmedVersion = null;
         string? confirmedWorkingDirectory = null;
-        if (RequiresConfirmation(command) && cmd is not BulkCommand { DryRun: true, Save: null })
+        if (command.McpConfirmable && cmd is not BulkCommand { DryRun: true, Save: null })
         {
             var snapshot = await shell.RunSerializedAsync(
                 () =>
@@ -820,6 +791,7 @@ internal class ToolOperations
                     try
                     {
                         shell.PrintCommand(commandLine);
+                        commandState.McpApprovedCommand = confirmedVersion.HasValue ? cmd : null;
                         if (cmd is BulkCommand bulk)
                         {
                             bulk.ConfirmationApproved = confirmedVersion.HasValue;
@@ -844,6 +816,7 @@ internal class ToolOperations
                     }
                     finally
                     {
+                        commandState.McpApprovedCommand = null;
                         shell.IsMcpInvocation = previousMcpInvocation;
                         shell.RefreshPrompt();
                     }

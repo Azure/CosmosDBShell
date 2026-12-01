@@ -1142,7 +1142,7 @@ Usage: rmdb name [force] [options]
 
 Arguments:
     name        The database to remove
-    [force]     Skip the confirmation prompt when `true` (Optional)
+    [force]     Skip the interactive shell prompt when `true`. MCP still requires explicit user confirmation. (Optional)
 
 Options:
     --dry-run   Preview the deletion without deleting the database
@@ -1157,7 +1157,7 @@ Usage: rmcon name [force] [options]
 
 Arguments:
     name        The container to remove
-    [force]     Skip the confirmation prompt when `true` (Optional)
+    [force]     Skip the interactive shell prompt when `true`. MCP still requires explicit user confirmation. (Optional)
 
 Options:
     --database, --db
