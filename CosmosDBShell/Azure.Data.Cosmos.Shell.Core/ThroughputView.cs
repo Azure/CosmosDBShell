@@ -12,4 +12,5 @@ internal sealed record ThroughputView(
     int? AutoscaleMaxThroughput,
     int? MinThroughput,
     ThroughputAvailability Availability,
-    string? ErrorMessage);
+    string? ErrorMessage,
+    bool? IsReplacePending = null);

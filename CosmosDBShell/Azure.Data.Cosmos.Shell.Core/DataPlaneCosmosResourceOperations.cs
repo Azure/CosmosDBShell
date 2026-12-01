@@ -404,6 +404,9 @@ internal sealed class DataPlaneCosmosResourceOperations(CosmosClient client) : I
         var resource = response.Resource;
         int? autoscaleMax = resource?.AutoscaleMaxThroughput;
         bool isAutoscale = autoscaleMax.HasValue;
+
+        // The SDK's IsReplacePending getter throws on unrecognized header values.
+        bool? isReplacePending = bool.TryParse(response.Headers?["x-ms-offer-replace-pending"], out var pending) ? pending : null;
         return new ThroughputView(
             scope,
             resourceName,
@@ -412,7 +415,8 @@ internal sealed class DataPlaneCosmosResourceOperations(CosmosClient client) : I
             autoscaleMax,
             response.MinThroughput,
             ThroughputAvailability.Available,
-            null);
+            null,
+            isReplacePending);
     }
 
     private static ContainerProperties GetContainerPropertiesOrThrow(ContainerResponse response)
