@@ -33,11 +33,8 @@ internal static class ContainerUniqueKeyPolicy
             {
                 using var document = JsonDocument.Parse(json);
                 var keys = ReadArrayProperty(document.RootElement, "uniqueKeys");
-                foreach (var key in keys.EnumerateArray())
-                {
-                    var paths = ReadArrayProperty(key, "paths");
-                    constraints.Add(paths.EnumerateArray().Select(ReadPath).ToArray());
-                }
+                constraints.AddRange(keys.EnumerateArray().Select(key =>
+                    ReadArrayProperty(key, "paths").EnumerateArray().Select(ReadPath).ToArray()));
             }
             catch (JsonException ex)
             {
