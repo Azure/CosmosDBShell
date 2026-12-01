@@ -836,7 +836,7 @@ internal class InfoCommand : CosmosCommand
             AnsiConsole.MarkupLine(Theme.FormatSectionHeader(MessageService.GetString("command-settings-fulltext-title")));
         }
 
-        mcpTable["fullTextPolicyDetails"] = null;
+        mcpTable["fullTextPolicy"] = null;
         if (view.FullTextPolicy is { } fullText)
         {
             Table? fullTextTable = null;
@@ -869,8 +869,7 @@ internal class InfoCommand : CosmosCommand
                 });
             }
 
-            mcpTable["fullTextPolicy"] = mcpPaths;
-            mcpTable["fullTextPolicyDetails"] = new Dictionary<string, object?>
+            mcpTable["fullTextPolicy"] = new Dictionary<string, object?>
             {
                 { "defaultLanguage", fullText.DefaultLanguage },
                 { "fullTextPaths", mcpPaths },
