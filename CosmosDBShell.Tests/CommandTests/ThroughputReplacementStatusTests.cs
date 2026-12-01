@@ -160,7 +160,21 @@ public class ThroughputReplacementStatusTests
             }
 
             var value = payload.GetProperty("isReplacePending");
-            Assert.Equal(expected switch { true => JsonValueKind.True, false => JsonValueKind.False, null => JsonValueKind.Null }, value.ValueKind);
+            JsonValueKind expectedKind;
+            if (expected == true)
+            {
+                expectedKind = JsonValueKind.True;
+            }
+            else if (expected == false)
+            {
+                expectedKind = JsonValueKind.False;
+            }
+            else
+            {
+                expectedKind = JsonValueKind.Null;
+            }
+
+            Assert.Equal(expectedKind, value.ValueKind);
         }
     }
 }
