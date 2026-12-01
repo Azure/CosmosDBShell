@@ -344,7 +344,10 @@ public class ToolOperationsTests
 
         var help = HelpCommand.PrintCommandHelp(commandName, new CommandRunner(), plain: true);
         var helpJson = Assert.IsType<ShellJson>(help.Result).Value;
-        Assert.Contains("can't be run via MCP", helpJson.GetProperty("isRestricted").GetString());
+        var restriction = helpJson.GetProperty("isRestricted").GetString()!;
+        Assert.Contains("cannot be invoked through MCP", restriction);
+        Assert.Contains(restriction, tool.Description);
+        Assert.False(helpJson.GetProperty("mcpConfirmable").GetBoolean());
     }
 
     [Theory]
@@ -367,7 +370,10 @@ public class ToolOperationsTests
 
         var help = HelpCommand.PrintCommandHelp(commandName, new CommandRunner(), plain: true);
         var helpJson = Assert.IsType<ShellJson>(help.Result).Value;
-        Assert.Contains("requires explicit user confirmation", helpJson.GetProperty("isRestricted").GetString());
+        var restriction = helpJson.GetProperty("isRestricted").GetString()!;
+        Assert.Contains("requires explicit user confirmation", restriction);
+        Assert.Contains(restriction, tool.Description);
+        Assert.True(helpJson.GetProperty("mcpConfirmable").GetBoolean());
     }
 
     [Fact]
