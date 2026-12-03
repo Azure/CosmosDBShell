@@ -9,6 +9,7 @@ using System.Net;
 using System.Runtime.CompilerServices;
 using global::Azure;
 using global::Azure.ResourceManager.CosmosDB.Models;
+using Newtonsoft.Json.Linq;
 
 internal sealed class ArmCosmosResourceOperations(ArmCosmosContext context) : ICosmosResourceOperations
 {
@@ -157,7 +158,8 @@ internal sealed class ArmCosmosResourceOperations(ArmCosmosContext context) : IC
             throughputError,
             GeospatialType: null,
             FullTextPolicy: null,
-            IndexingPolicy: indexingView);
+            IndexingPolicy: indexingView,
+            UniqueKeyPolicy: ContainerUniqueKeyPolicyView.FromResource(JObject.Parse(CosmosArmResourceProvider.WriteArmModel(armResource))));
     }
 
     public async Task<string> GetIndexingPolicyJsonAsync(string databaseName, string containerName, CancellationToken token)
