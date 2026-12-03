@@ -69,6 +69,7 @@
             "minThroughput": 400,
             "maxThroughput": 400,
             "analyticalTTL": null,
+            "uniqueKeyPolicy": null,
             "geospatialType": "Geography",
             "documentCount": 1,
             "dataSizeKb": null,
@@ -83,7 +84,7 @@
             "/session/chargedOperationCount": {"type": "integer", "minimum": 1}
           }
         },
-        "throughput.json": {"mode": "json", "expected": {"scope": "container", "resource": "items", "mode": "manual", "throughput": 400, "autoscaleMaxThroughput": null, "minThroughput": 400}},
+        "throughput.json": {"mode": "json", "expected": {"scope": "container", "resource": "items", "mode": "manual", "throughput": 400, "autoscaleMaxThroughput": null, "minThroughput": 400, "isReplacePending": null}},
         "stderr.txt": {"mode": "empty"}
       }
     },
