@@ -408,7 +408,8 @@ internal sealed class ArmCosmosResourceOperations(ArmCosmosContext context) : IC
             autoscaleMax,
             min,
             ThroughputAvailability.Available,
-            null);
+            null,
+            bool.TryParse(info.OfferReplacePending, out var pending) ? pending : null);
     }
 
     private async Task<ThroughputBucketsView> UpdateBucketsAsync(string databaseName, string containerName, int bucketId, int? maxThroughputPercentage, CancellationToken token)
