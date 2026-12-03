@@ -121,6 +121,7 @@
         "CosmosDBShell.Tests/CommandTests/SprocCommandExecutionTests.cs",
         "CosmosDBShell.Tests/CommandTests/SprocCommandTests.cs",
         "CosmosDBShell.Tests/CommandTests/ThroughputCommandTests.cs",
+        "CosmosDBShell.Tests/CommandTests/ThroughputReplacementStatusTests.cs",
         "CosmosDBShell.Tests/CommandTests/TriggerCommandExecutionTests.cs",
         "CosmosDBShell.Tests/CommandTests/TriggerCommandTests.cs",
         "CosmosDBShell.Tests/CommandTests/TtlCommandTests.cs",

@@ -52,3 +52,39 @@ def test_user_redirect_contract_rejects_json_with_whitespace(tmp_path):
     result.write_text(f'{{"status": "error", "error": "{message}"}}', encoding="utf-8")
     with pytest.raises(AssertionError, match="unexpected"):
         compare_file(result, spec)
+
+
+@pytest.mark.parametrize(
+    "filename,field,invalid_values",
+    [
+        ("info.json", "uniqueKeyPolicy", [{}, {"uniqueKeys": []}]),
+        ("throughput.json", "isReplacePending", [False, True]),
+    ],
+)
+def test_emulator_metadata_contract_preserves_unavailable_values(tmp_path, filename, field, invalid_values):
+    cases = parse_json(
+        (CASES.parent / "emulator" / "command-smoke.json").read_text(encoding="utf-8")
+    )["cases"]
+    spec = next(
+        case for case in cases if case["id"] == "emulator-info-and-throughput-at-container-scope"
+    )["files"][filename]
+    payload = {**spec["expected"], field: None}
+    if filename == "info.json":
+        payload.update(
+            dataSizeKb=0,
+            totalSizeKb=1,
+            session={"requestCharge": 1, "chargedOperationCount": 1},
+        )
+    result = tmp_path / filename
+    result.write_text(json_text(payload), encoding="utf-8")
+    compare_file(result, spec)
+
+    for value in invalid_values:
+        result.write_text(json_text({**payload, field: value}), encoding="utf-8")
+        with pytest.raises(AssertionError):
+            compare_file(result, spec)
+
+    del payload[field]
+    result.write_text(json_text(payload), encoding="utf-8")
+    with pytest.raises(AssertionError):
+        compare_file(result, spec)
