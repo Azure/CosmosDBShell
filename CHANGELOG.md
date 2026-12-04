@@ -10,6 +10,28 @@
 
 ### Improvements
 
+## 1.3.19-preview — 2026-12-04
+
+### Breaking changes
+
+- Structured container `info` now returns `fullTextPolicy` as an object rather than a path array. Read paths from `fullTextPolicy.fullTextPaths` and handle `null` when no policy is configured. ([#315](https://github.com/Azure/CosmosDBShell/pull/315))
+- On data-plane connections, creating an existing container with the legacy `unique_key` argument now returns an error instead of `existing`. Omit the policy when rerunning the command against an existing container. ([#320](https://github.com/Azure/CosmosDBShell/pull/320))
+
+### New features
+
+- Define multiple independent or composite unique-key constraints with `--unique_key_policy` in `mkcon` and `create container` on data-plane and Azure Resource Manager connections. ([#320](https://github.com/Azure/CosmosDBShell/pull/320))
+- Set the default language and per-path languages for a new container with `--full-text-policy` in `mkcon` and `create container` on data-plane connections. Existing containers are not modified. ([#321](https://github.com/Azure/CosmosDBShell/pull/321))
+
+### Fixes
+
+- Run MCP-approved `rmcon` and `rmdb` without a second terminal confirmation prompt. Direct shell confirmation is unchanged. ([#316](https://github.com/Azure/CosmosDBShell/pull/316))
+
+### Improvements
+
+- Distinguish commands that MCP can run after explicit confirmation from interactive-only commands. Structured help adds `mcpConfirmable` for restricted commands. ([#317](https://github.com/Azure/CosmosDBShell/pull/317))
+- Report whether a database or container throughput replacement is pending via `isReplacePending` in structured CLI and MCP results. ([#318](https://github.com/Azure/CosmosDBShell/pull/318))
+- Show container unique-key constraints in structured CLI and MCP `info` output, preserving the grouping of composite keys. ([#319](https://github.com/Azure/CosmosDBShell/pull/319))
+
 ## 1.3.7-preview — 2026-11-24
 
 ### Breaking changes
