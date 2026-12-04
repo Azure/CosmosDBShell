@@ -41,6 +41,9 @@ internal class MakeContainerCommand : CosmosCommand, IStateVisitor<CommandState,
     [CosmosParameter("unique_key", IsRequired = false)]
     public string? UniqueKey { get; init; }
 
+    [CosmosOption("unique_key_policy")]
+    public string? UniqueKeyPolicy { get; init; }
+
     [CosmosOption("scale", "s")]
     public string? Scale { get; init; }
 
@@ -80,35 +83,8 @@ internal class MakeContainerCommand : CosmosCommand, IStateVisitor<CommandState,
     {
         var keys = ParsePartitionKeyPaths(this.PartitionKey);
 
-        if (keys.Count > 1)
-        {
-            var hpkProperties = new ContainerProperties(this.Name, keys);
-            if (this.UniqueKey != null)
-            {
-                AddUniqueKeyPolicy(hpkProperties, this.UniqueKey);
-            }
-
-            return hpkProperties;
-        }
-
-        var cp = new ContainerProperties(this.Name, keys[0]);
-        if (this.UniqueKey != null)
-        {
-            AddUniqueKeyPolicy(cp, this.UniqueKey);
-        }
-
-        return cp;
-    }
-
-    private static void AddUniqueKeyPolicy(ContainerProperties properties, string uniqueKey)
-    {
-        var key = new UniqueKey();
-        foreach (var uk in uniqueKey.Split(",", StringSplitOptions.TrimEntries).Where(static path => !string.IsNullOrWhiteSpace(path)))
-        {
-            key.Paths.Add(uk);
-        }
-
-        properties.UniqueKeyPolicy.UniqueKeys.Add(key);
+        return DataPlaneCosmosResourceOperations.BuildContainerProperties(
+            this.Name ?? string.Empty, keys, ContainerUniqueKeyPolicy.Parse(this.UniqueKey, this.UniqueKeyPolicy));
     }
 
     private static List<string> ParsePartitionKeyPaths(string? partitionKey)
@@ -167,10 +143,9 @@ internal class MakeContainerCommand : CosmosCommand, IStateVisitor<CommandState,
             }
         }
 
-        // Validate database exists
-        await ValidateDatabaseExistsAsync(state, databaseName, "mkcon", token);
-
         var partitionKeyPaths = this.GetPartitionKeyPaths();
+        var uniqueKeys = ContainerUniqueKeyPolicy.Parse(this.UniqueKey, this.UniqueKeyPolicy);
+        await ValidateDatabaseExistsAsync(state, databaseName, "mkcon", token);
         ResourceCreationResult creation;
         try
         {
@@ -179,7 +154,7 @@ internal class MakeContainerCommand : CosmosCommand, IStateVisitor<CommandState,
                 databaseName,
                 this.Name ?? string.Empty,
                 partitionKeyPaths,
-                this.UniqueKey,
+                uniqueKeys,
                 this.IndexPolicy,
                 this.Scale,
                 this.MaxRU,
@@ -189,6 +164,13 @@ internal class MakeContainerCommand : CosmosCommand, IStateVisitor<CommandState,
         catch (InvalidIndexingPolicyJsonException ex)
         {
             throw CommandException.Usage("mkcon", MessageService.GetString("command-mkcon-error_invalid_index_policy"), ex);
+        }
+        catch (ExistingContainerUniqueKeyPolicyException ex)
+        {
+            throw new CommandException(
+                "mkcon",
+                MessageService.GetArgsString("command-mkcon-error_existing_unique_key_policy", "container", this.Name ?? string.Empty),
+                ex);
         }
         catch (ServerlessThroughputNotSupportedException ex)
         {

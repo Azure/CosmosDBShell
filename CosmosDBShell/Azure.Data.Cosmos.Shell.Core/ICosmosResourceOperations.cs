@@ -22,7 +22,7 @@ internal interface ICosmosResourceOperations
         string databaseName,
         string containerName,
         IReadOnlyList<string> partitionKeyPaths,
-        string? uniqueKey,
+        IReadOnlyList<IReadOnlyList<string>>? uniqueKeys,
         string? indexPolicyJson,
         string? scale,
         int? maxRu,

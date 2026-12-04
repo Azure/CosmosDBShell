@@ -1096,11 +1096,12 @@ Usage: mkcon name partition_key [unique_key] [options]
 Arguments:
     name            The container to create
     partition_key   The partition key path. For hierarchical partition keys, use comma-separated paths such as /tenantId,/userId,/sessionId
-    [unique_key]    Unique key paths (Optional)
+    [unique_key]    Comma-separated paths for one composite unique-key constraint (optional)
 
 Options:
     --scale         Throughput mode: manual (m) or auto (default)
     --ru            Max RU/s (default: 1000)
+    --unique_key_policy  JSON string defining independent and composite unique-key constraints
 
 Examples:
     mkcon Products /categoryId
@@ -1120,6 +1121,27 @@ Provide `defaultLanguage` and a non-empty `fullTextPaths` array of `path`/`langu
 The option applies only to new containers on data-plane connections. An existing container is not modified; use `info` to inspect its policy. The ARM route rejects this option because its create-or-update operation does not guarantee create-only behavior.
 
 `create database` follows the `mkdb` defaults; `create container` follows the `mkcon` defaults.
+
+Use `--unique_key_policy` on either container creation command to define more than
+one unique-key constraint. Each `uniqueKeys` entry is independent; multiple paths
+in a single entry constrain the combination. For example, this makes `/sku`
+unique independently of the `/supplier` and `/externalCode` combination within
+each logical partition:
+
+```text
+mkcon Products /tenantId --database=ExampleShop --unique_key_policy='{"uniqueKeys":[{"paths":["/sku"]},{"paths":["/supplier","/externalCode"]}]}'
+```
+
+In MCP, pass the same JSON **as a string** in the `unique_key_policy` tool
+argument. Do not combine it with the legacy `unique_key` positional argument,
+whose comma-separated paths still define one composite constraint. A policy
+can contain up to 10 constraints and 16 paths in total.
+
+Unique-key policies are creation-only. If you supply a policy and the container
+already exists, the command reports an error instead of updating or recreating
+it. ARM checks for an existing container before sending its create-or-update
+request; avoid concurrent creation attempts for the same name because this
+check is not atomic.
 
 ### rmdb
 

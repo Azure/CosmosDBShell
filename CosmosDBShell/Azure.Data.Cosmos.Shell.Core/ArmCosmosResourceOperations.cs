@@ -68,7 +68,7 @@ internal sealed class ArmCosmosResourceOperations(ArmCosmosContext context) : IC
         string databaseName,
         string containerName,
         IReadOnlyList<string> partitionKeyPaths,
-        string? uniqueKey,
+        IReadOnlyList<IReadOnlyList<string>>? uniqueKeys,
         string? indexPolicyJson,
         string? scale,
         int? maxRu,
@@ -93,7 +93,7 @@ internal sealed class ArmCosmosResourceOperations(ArmCosmosContext context) : IC
             }
         }
 
-        var resource = await CosmosArmResourceProvider.CreateContainerAsync(context, databaseName, containerName, partitionKeyPaths, uniqueKey, parsedIndex, scale, maxRu, token);
+        var resource = await CosmosArmResourceProvider.CreateContainerAsync(context, databaseName, containerName, partitionKeyPaths, uniqueKeys, parsedIndex, scale, maxRu, token);
         return new ResourceCreationResult(resource.Data.Resource.ContainerName, ResourceCreationOutcome.CreatedOrUpdated);
     }
 

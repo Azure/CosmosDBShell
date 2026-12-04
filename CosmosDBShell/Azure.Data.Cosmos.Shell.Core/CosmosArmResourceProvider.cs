@@ -236,7 +236,7 @@ internal static class CosmosArmResourceProvider
         string databaseName,
         string containerName,
         IReadOnlyList<string> partitionKeyPaths,
-        string? uniqueKey,
+        IReadOnlyList<IReadOnlyList<string>>? uniqueKeys,
         CosmosDBIndexingPolicy? indexingPolicy,
         string? scale,
         int? maxRu,
@@ -257,10 +257,10 @@ internal static class CosmosArmResourceProvider
             resource.PartitionKey.Paths.Add(path);
         }
 
-        if (!string.IsNullOrWhiteSpace(uniqueKey))
+        foreach (var constraint in uniqueKeys ?? [])
         {
             var armUniqueKey = new CosmosDBUniqueKey();
-            foreach (var path in uniqueKey.Split(",", StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            foreach (var path in constraint)
             {
                 armUniqueKey.Paths.Add(path);
             }
@@ -278,7 +278,15 @@ internal static class CosmosArmResourceProvider
             Options = CreateUpdateConfig(context.Account.Data, scale, maxRu),
         };
 
-        var operation = await database.GetCosmosDBSqlContainers().CreateOrUpdateAsync(WaitUntil.Completed, containerName, content, token);
+        var containers = database.GetCosmosDBSqlContainers();
+
+        // ARM exposes only create-or-update. This preflight cannot exclude concurrent creators.
+        if (uniqueKeys is { Count: > 0 } && (await containers.GetIfExistsAsync(containerName, token)).HasValue)
+        {
+            throw new ExistingContainerUniqueKeyPolicyException();
+        }
+
+        var operation = await containers.CreateOrUpdateAsync(WaitUntil.Completed, containerName, content, token);
         return operation.Value;
     }
 

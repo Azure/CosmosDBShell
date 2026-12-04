@@ -31,6 +31,9 @@ internal class CreateCommand : CosmosCommand
     [CosmosParameter("unique_key", IsRequired = false)]
     public string? UniqueKey { get; init; }
 
+    [CosmosOption("unique_key_policy")]
+    public string? UniqueKeyPolicy { get; init; }
+
     [CosmosOption("scale", "s")]
     public string? Scale { get; init; }
 
@@ -58,6 +61,11 @@ internal class CreateCommand : CosmosCommand
         if (this.FullTextPolicyJson is not null && !IsContainer(item))
         {
             throw CommandException.Usage("create", MessageService.GetString("command-create-error-full-text-policy-container-only"));
+        }
+
+        if (this.UniqueKeyPolicy is not null && !IsContainer(item))
+        {
+            throw CommandException.Usage("create", MessageService.GetString("command-create-error_unique_key_policy_only_for_containers"));
         }
 
         if (IsItem(item))
@@ -97,6 +105,7 @@ internal class CreateCommand : CosmosCommand
                     Name = this.Name,
                     PartitionKey = this.PartitionKey,
                     UniqueKey = this.UniqueKey,
+                    UniqueKeyPolicy = this.UniqueKeyPolicy,
                     Scale = this.Scale,
                     MaxRU = this.MaxRU,
                     Database = this.Database,
