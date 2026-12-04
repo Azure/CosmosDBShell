@@ -97,6 +97,7 @@
         "CosmosDBShell.Tests/CommandTests/DeleteCommandTests.cs",
         "CosmosDBShell.Tests/CommandTests/DoctorCommandTests.cs",
         "CosmosDBShell.Tests/CommandTests/ExportCommandTests.cs",
+        "CosmosDBShell.Tests/CommandTests/FullTextPolicyReadbackTests.cs",
         "CosmosDBShell.Tests/CommandTests/ImportCommandTests.cs",
         "CosmosDBShell.Tests/CommandTests/ImportConcurrencyTests.cs",
         "CosmosDBShell.Tests/CommandTests/ImportFailureResultTests.cs",
