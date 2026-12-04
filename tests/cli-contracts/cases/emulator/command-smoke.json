@@ -71,6 +71,7 @@
             "analyticalTTL": null,
             "uniqueKeyPolicy": null,
             "geospatialType": "Geography",
+            "fullTextPolicy": null,
             "documentCount": 1,
             "dataSizeKb": null,
             "totalSizeKb": null,
