@@ -9,6 +9,7 @@ using System.Net;
 using System.Runtime.CompilerServices;
 using global::Azure;
 using global::Azure.ResourceManager.CosmosDB.Models;
+using Newtonsoft.Json.Linq;
 
 internal sealed class ArmCosmosResourceOperations(ArmCosmosContext context) : ICosmosResourceOperations
 {
@@ -165,7 +166,8 @@ internal sealed class ArmCosmosResourceOperations(ArmCosmosContext context) : IC
             throughputError,
             GeospatialType: null,
             FullTextPolicy: fullTextView,
-            IndexingPolicy: indexingView);
+            IndexingPolicy: indexingView,
+            UniqueKeyPolicy: ContainerUniqueKeyPolicyView.FromResource(JObject.Parse(CosmosArmResourceProvider.WriteArmModel(armResource))));
     }
 
     public async Task<string> GetIndexingPolicyJsonAsync(string databaseName, string containerName, CancellationToken token)
@@ -414,7 +416,8 @@ internal sealed class ArmCosmosResourceOperations(ArmCosmosContext context) : IC
             autoscaleMax,
             min,
             ThroughputAvailability.Available,
-            null);
+            null,
+            bool.TryParse(info.OfferReplacePending, out var pending) ? pending : null);
     }
 
     private async Task<ThroughputBucketsView> UpdateBucketsAsync(string databaseName, string containerName, int bucketId, int? maxThroughputPercentage, CancellationToken token)

@@ -7,12 +7,44 @@ namespace CosmosShell.Tests;
 using System.Text;
 using Azure.Data.Cosmos.Shell.Commands;
 using Azure.Data.Cosmos.Shell.Core;
+using Azure.Data.Cosmos.Shell.Mcp;
+using Azure.Data.Cosmos.Shell.Parser;
 using Spectre.Console;
 using Xunit;
 
 [Collection(ConsoleOutputTestCollection.Name)]
 public class HelpCommandVerificationTests
 {
+    [Theory]
+    [InlineData("rmcon", true, "requires explicit user confirmation")]
+    [InlineData("import", true, "including import dry runs and forced exports")]
+    [InlineData("export", true, "including import dry runs and forced exports")]
+    [InlineData("edit", false, "cannot be invoked through MCP")]
+    [InlineData("bulk", true, "Only dry runs without --save skip confirmation")]
+    public async Task HelpAndMcpToolDescribeTheSameRestriction(string commandName, bool confirmable, string expected)
+    {
+        using var shell = ShellInterpreter.CreateInstance();
+        var app = shell.App;
+        var command = new HelpCommand { Command = commandName, Plain = true };
+        var token = TestContext.Current.CancellationToken;
+        var state = await command.ExecuteAsync(shell, new CommandState(), "help", token);
+        var json = Assert.IsType<ShellJson>(state.Result).Value;
+        var restriction = json.GetProperty("isRestricted").GetString()!;
+        Assert.Contains(expected, restriction);
+        Assert.Equal(confirmable, json.GetProperty("mcpConfirmable").GetBoolean());
+        Assert.Contains(restriction, ToolOperations.GetTool(app.Commands[commandName]).Description);
+        Assert.Contains(restriction, await RenderAsync(shell, command));
+        Assert.Contains(restriction, await RenderAsync(shell, new HelpCommand { Command = commandName }));
+
+        var overview = await new HelpCommand().ExecuteAsync(shell, new CommandState(), "help", token);
+        var commands = Assert.IsType<ShellJson>(overview.Result).Value.GetProperty("commands");
+        var entry = Assert.Single(commands.EnumerateArray(), entry => entry.GetProperty("command").GetString() == commandName);
+        Assert.True(entry.GetProperty("mcpRestricted").GetBoolean());
+        Assert.Equal(confirmable, entry.GetProperty("mcpConfirmable").GetBoolean());
+        var unrestricted = Assert.Single(commands.EnumerateArray(), entry => entry.GetProperty("command").GetString() == "query");
+        Assert.False(unrestricted.TryGetProperty("mcpConfirmable", out _));
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]

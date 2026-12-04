@@ -782,6 +782,9 @@ internal class InfoCommand : CosmosCommand
         mcpTable["id"] = view.ContainerName;
         mcpTable["partitionKey"] = view.PartitionKeyPaths;
         mcpTable["analyticalTTL"] = view.AnalyticalStorageTtl;
+        mcpTable["uniqueKeyPolicy"] = view.UniqueKeyPolicy is { } uniqueKeyPolicy
+            ? new { uniqueKeys = uniqueKeyPolicy.UniqueKeys.Select(key => new { paths = key.Paths }).ToArray() }
+            : null;
 
         string ttl;
         if (view.AnalyticalStorageTtl == null ||

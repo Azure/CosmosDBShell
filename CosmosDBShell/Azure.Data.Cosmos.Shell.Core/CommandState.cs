@@ -78,6 +78,9 @@ public partial class CommandState
 
     internal long ResultVersion { get; private set; }
 
+    // Bind approval to the exact command, even if an execution path reuses this state.
+    internal CosmosCommand? McpApprovedCommand { get; set; }
+
     // Set only by a pipe stage and consumed by the receiving command.
     internal bool HasPipelineInput { get; set; }
 

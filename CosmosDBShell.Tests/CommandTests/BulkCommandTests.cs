@@ -2195,7 +2195,7 @@ public class BulkCommandTests
         Assert.Contains("subcommand", tool.InputSchema.GetProperty("required").EnumerateArray().Select(value => value.GetString()));
         Assert.Contains("patch --where", tool.Description);
         Assert.Contains("saving a plan creates a server-local file and requires confirmation", tool.Description);
-        Assert.Contains("Only dry runs without save skip confirmation", tool.Description);
+        Assert.Contains("Only dry runs without --save skip confirmation", tool.Description);
         Assert.True(factory.McpAnnotation!.Confirmable);
     }
 
