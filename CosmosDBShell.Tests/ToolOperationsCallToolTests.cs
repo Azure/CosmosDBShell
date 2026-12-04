@@ -140,6 +140,98 @@ public class ToolOperationsCallToolTests : IDisposable
         return document.RootElement.Clone();
     }
 
+    [Theory]
+    [InlineData("mkcon", false)]
+    [InlineData("create", false)]
+    [InlineData("mkcon", true)]
+    [InlineData("create", true)]
+    public async Task ContainerCreation_ForwardsFullTextPolicy(string command, bool useMcp)
+    {
+        const string policy = """{"defaultLanguage":"en-US","fullTextPaths":[{"path":"/description","language":"en-US"},{"path":"/notes/[]","language":"fr-FR"}]}""";
+        var shell = ShellInterpreter.Instance;
+        var originalState = shell.State;
+        var client = Substitute.For<CosmosClient>();
+        client.Endpoint.Returns(new Uri("https://example.invalid"));
+        var db = Substitute.For<Database>();
+        var dbResponse = Substitute.For<DatabaseResponse>();
+        dbResponse.StatusCode.Returns(System.Net.HttpStatusCode.OK);
+        db.ReadAsync(cancellationToken: Arg.Any<CancellationToken>()).Returns(dbResponse);
+        client.GetDatabase("shop").Returns(db);
+        var response = Substitute.For<ContainerResponse>();
+        response.StatusCode.Returns(System.Net.HttpStatusCode.Created);
+        response.Container.Id.Returns("products");
+        ContainerProperties? sent = null;
+        db.CreateContainerIfNotExistsAsync(Arg.Any<ContainerProperties>(), Arg.Any<ThroughputProperties>(), Arg.Any<RequestOptions>(), Arg.Any<CancellationToken>())
+            .Returns(call =>
+            {
+                sent = call.Arg<ContainerProperties>();
+                return response;
+            });
+
+        try
+        {
+            shell.State = new DatabaseState("shop", client);
+            if (useMcp)
+            {
+                var tool = this.CreateToolOperations();
+                var tools = await tool.ListToolsHandler(ListContext(), TestContext.Current.CancellationToken);
+                var schema = Assert.Single(tools.Tools, entry => entry.Name == command).InputSchema;
+                Assert.Equal("object", schema.GetProperty("properties").GetProperty("full-text-policy").GetProperty("type").GetString());
+                var arguments = new Dictionary<string, JsonElement>
+                {
+                    ["name"] = Json("\"products\""),
+                    ["partition_key"] = Json("\"/tenantId\""),
+                    ["full-text-policy"] = Json(policy),
+                };
+                if (command == "create")
+                {
+                    arguments["item"] = Json("\"container\"");
+                }
+
+                var result = await tool.CallToolHandler(CallContext(command, arguments), TestContext.Current.CancellationToken);
+                Assert.False(result.IsError == true, Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text);
+            }
+            else
+            {
+                var verb = command == "create" ? "create container" : "mkcon";
+                var result = await shell.ExecuteCommandAsync($"{verb} products /tenantId --full-text-policy='{policy}'", TestContext.Current.CancellationToken);
+                Assert.False(result.IsError, result.GenerateOutputText());
+            }
+
+            var actual = Assert.IsType<FullTextPolicy>(sent?.FullTextPolicy);
+            Assert.Equal("en-US", actual.DefaultLanguage);
+            Assert.Collection(
+                actual.FullTextPaths,
+                first => Assert.Equal(("/description", "en-US"), (first.Path, first.Language)),
+                second => Assert.Equal(("/notes/[]", "fr-FR"), (second.Path, second.Language)));
+        }
+        finally
+        {
+            shell.State = originalState;
+        }
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("\"{}\"")]
+    [InlineData("[]")]
+    public async Task ContainerCreation_McpRequiresAnObject(string policy)
+    {
+        var arguments = new Dictionary<string, JsonElement>
+        {
+            ["name"] = Json("\"products\""),
+            ["partition_key"] = Json("\"/tenantId\""),
+            ["full-text-policy"] = Json(policy),
+        };
+        var result = await this.CreateToolOperations().CallToolHandler(CallContext("mkcon", arguments), TestContext.Current.CancellationToken);
+        var (isError, root, document) = ReadResult(result);
+        using (document)
+        {
+            Assert.True(isError);
+            Assert.Contains("Expected a JSON object", root.GetProperty("error").GetString());
+        }
+    }
+
     private static (bool IsError, JsonElement Root, JsonDocument Document) ReadResult(CallToolResult result)
     {
         var text = Assert.IsType<TextContentBlock>(Assert.Single(result.Content)).Text;

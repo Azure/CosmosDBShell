@@ -358,7 +358,30 @@ internal class ToolOperations
 
     private static JsonObject CreatePropertySchema(Type propertyType, string? description, string[] names, object? defaultValue = null)
     {
-        var schema = CreateTypeSchema(propertyType);
+        var schema = names[0] == ContainerFullTextPolicyInput.OptionName
+            ? JsonNode.Parse("""
+                {
+                  "type": "object",
+                  "required": ["defaultLanguage", "fullTextPaths"],
+                  "additionalProperties": false,
+                  "properties": {
+                    "defaultLanguage": { "type": "string", "minLength": 1 },
+                    "fullTextPaths": {
+                      "type": "array", "minItems": 1,
+                      "items": {
+                        "type": "object",
+                        "required": ["path", "language"],
+                        "additionalProperties": false,
+                        "properties": {
+                          "path": { "type": "string", "pattern": "^/.+" },
+                          "language": { "type": "string", "minLength": 1 }
+                        }
+                      }
+                    }
+                  }
+                }
+                """)!.AsObject()
+            : CreateTypeSchema(propertyType);
         var descriptionText = description ?? string.Empty;
 
         if (names.Length > 1)
@@ -466,9 +489,23 @@ internal class ToolOperations
         var targetType = Nullable.GetUnderlyingType(property.PropertyType) ?? property.PropertyType;
         try
         {
-            convertedValue = rawValue is JsonElement jsonElement
-                ? ConvertJsonElement(jsonElement, targetType)
-                : Convert.ChangeType(rawValue, targetType, CultureInfo.InvariantCulture);
+            if (memberDisplay == $"--{ContainerFullTextPolicyInput.OptionName}")
+            {
+                if (rawValue is not JsonElement { ValueKind: JsonValueKind.Object } policy)
+                {
+                    var message = $"Invalid value for option '{memberDisplay}' on command '{commandName}'. Expected a JSON object.";
+                    this.logger?.LogWarning("{Message}", message);
+                    return McpResponseFactory.CreateError(message, ShellInterpreter.Instance.State);
+                }
+
+                convertedValue = policy.GetRawText();
+            }
+            else
+            {
+                convertedValue = rawValue is JsonElement jsonElement
+                    ? ConvertJsonElement(jsonElement, targetType)
+                    : Convert.ChangeType(rawValue, targetType, CultureInfo.InvariantCulture);
+            }
         }
         catch (Exception ex)
         {
@@ -568,7 +605,7 @@ internal class ToolOperations
                 var option = command.Options.FirstOrDefault(a => MatchesArgumentName(a.Name, par.Key));
                 if (option != null)
                 {
-                    if (IsExplicitJsonNull(par.Value))
+                    if (IsExplicitJsonNull(par.Value) && option.Name[0] != ContainerFullTextPolicyInput.OptionName)
                     {
                         var safetyErrorKey = cmd is RmCommand
                             ? option.PropertyInfo.Name switch

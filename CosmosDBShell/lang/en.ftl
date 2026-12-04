@@ -682,7 +682,12 @@ command-mkcon-container_created_or_updated = Created or updated container { $con
 command-mkcon-error_partition_key_empty = Partition key path cannot be empty. Provide a path that starts with '/', for example: mkcon name /pk.
 command-mkcon-error_partition_key_slash = Partition key path must start with a forward slash (/), for example: mkcon name /pk.
 command-mkcon-error_invalid_index_policy = Invalid indexing policy JSON. Please provide a valid Cosmos DB indexing policy.
+command-mkcon-error-invalid-full-text-policy = Invalid full-text policy: { $detail }
+command-mkcon-error-full-text-policy-arm = The --full-text-policy option requires a data-plane connection that can create containers without updating existing ones. It is not supported on the Azure Resource Manager route.
+command-create-error-full-text-policy-container-only = The --full-text-policy option is only supported by create container.
 command-mkcon-description-index_policy = The indexing policy as a JSON string. Follows the Cosmos DB indexing policy schema.
+command-mkcon-description-full-text-policy = The container full-text policy. Pass a JSON object as a quoted value in the shell. Supported for new containers on data-plane connections only.
+command-create-description-full-text-policy = { command-mkcon-description-full-text-policy }
 
 command-schema-description = Infers the schema of a container from a bounded sample and returns its partition key, indexing policy summary, an estimated document count, and inferred field types.
 command-schema-description-database = The database containing the container
