@@ -10,6 +10,7 @@ using System.Runtime.CompilerServices;
 using Azure.Data.Cosmos.Shell.Util;
 using global::Azure;
 using global::Azure.ResourceManager.CosmosDB.Models;
+using Newtonsoft.Json.Linq;
 
 internal sealed class ArmCosmosResourceOperations(ArmCosmosContext context) : ICosmosResourceOperations
 {
@@ -141,6 +142,14 @@ internal sealed class ArmCosmosResourceOperations(ArmCosmosContext context) : IC
         }
 
         var armResource = resource.Data.Resource;
+        ContainerFullTextPolicyView? fullTextView = null;
+        if (armResource.FullTextPolicy is { } fullTextPolicy)
+        {
+            fullTextView = new ContainerFullTextPolicyView(
+                fullTextPolicy.DefaultLanguage,
+                fullTextPolicy.FullTextPaths.Select(p => new ContainerFullTextPathView(p.Path, p.Language)).ToArray());
+        }
+
         ContainerIndexingPolicyView? indexingView = null;
         if (armResource.IndexingPolicy is { } indexingPolicy)
         {
@@ -163,8 +172,9 @@ internal sealed class ArmCosmosResourceOperations(ArmCosmosContext context) : IC
             throughputAvailability,
             throughputError,
             GeospatialType: null,
-            FullTextPolicy: null,
-            IndexingPolicy: indexingView);
+            FullTextPolicy: fullTextView,
+            IndexingPolicy: indexingView,
+            UniqueKeyPolicy: ContainerUniqueKeyPolicyView.FromResource(JObject.Parse(CosmosArmResourceProvider.WriteArmModel(armResource))));
     }
 
     public async Task<string> GetIndexingPolicyJsonAsync(string databaseName, string containerName, CancellationToken token)
@@ -413,7 +423,8 @@ internal sealed class ArmCosmosResourceOperations(ArmCosmosContext context) : IC
             autoscaleMax,
             min,
             ThroughputAvailability.Available,
-            null);
+            null,
+            bool.TryParse(info.OfferReplacePending, out var pending) ? pending : null);
     }
 
     private async Task<ThroughputBucketsView> UpdateBucketsAsync(string databaseName, string containerName, int bucketId, int? maxThroughputPercentage, CancellationToken token)

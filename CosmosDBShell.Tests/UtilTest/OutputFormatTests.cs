@@ -66,6 +66,21 @@ public class OutputFormatTests
     }
 
     [Fact]
+    void TestTableWideResultPreservesCellValues()
+    {
+        var fields = Enumerable.Range(0, 40).ToDictionary(index => $"column{index:D2}", index => $"value{index:D2}");
+        var commandState = new CommandState
+        {
+            Result = new ShellJson(JsonSerializer.SerializeToElement(fields)),
+            OutputFormat = OutputFormat.Table,
+        };
+
+        var output = commandState.GenerateOutputText();
+
+        Assert.All(fields.Values, value => Assert.Contains(value, output));
+    }
+
+    [Fact]
     void TestTableItems()
     {
         var input = """

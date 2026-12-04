@@ -254,6 +254,7 @@ public partial class CommandState
                 ColorSystem = ColorSystemSupport.NoColors,
                 Out = new AnsiConsoleOutput(writer),
             });
+            console.Profile.Width = Math.Max(console.Profile.Width, (cols * 12) + 1);
             console.Write(table);
             return writer.ToString().TrimEnd();
         }

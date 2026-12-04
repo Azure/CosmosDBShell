@@ -1130,7 +1130,7 @@ Usage: rmdb name [force] [options]
 
 Arguments:
     name        The database to remove
-    [force]     Skip the confirmation prompt when `true` (Optional)
+    [force]     Skip the interactive shell prompt when `true`. MCP still requires explicit user confirmation. (Optional)
 
 Options:
     --dry-run   Preview the deletion without deleting the database
@@ -1145,7 +1145,7 @@ Usage: rmcon name [force] [options]
 
 Arguments:
     name        The container to remove
-    [force]     Skip the confirmation prompt when `true` (Optional)
+    [force]     Skip the interactive shell prompt when `true`. MCP still requires explicit user confirmation. (Optional)
 
 Options:
     --database, --db
@@ -1348,6 +1348,8 @@ By default the command targets the current scope: the container when in a contai
 |`manual <RUs>`|Switches to manual provisioning at the given RU/s.|
 |`autoscale <maxRUs>`|Switches to autoscale with the given maximum RU/s.|
 
+Structured results for `show` and throughput changes include `isReplacePending`: `true` means the service reports a replacement is pending, `false` means it explicitly reports no pending replacement, and `null` means the service omitted the status or returned an unrecognized value. The field is supported on both data-plane and Azure Resource Manager connections. A successful write or a matching RU/s value alone does not establish that a replacement is complete; use `throughput show` to check the latest reported state.
+
 Throughput changes apply to the resource's own provisioned throughput. Containers inside a shared-throughput database, and serverless accounts, have no dedicated throughput to change.
 
 Throughput values are validated before the request is sent: manual RU/s must be at least 400 and a multiple of 100, and autoscale maximum RU/s must be at least 1000 and a multiple of 1000.
@@ -1356,7 +1358,7 @@ Switching between `manual` and `autoscale` is a mode migration. Over an Azure AD
 
 Write operations (`set`, `manual`, `autoscale`) ask for confirmation before applying, because throughput changes can affect your bill. Pass `--yes` (`-y`/`--force`) to skip the prompt. The prompt is also skipped automatically in non-interactive contexts (MCP, script execution, or piped input).
 
-Pass `--dry-run` with a write subcommand to preview the change without applying it. The command reads the current throughput and reports the current vs. planned mode and RU/s as JSON (and a table interactively); no write is performed and no confirmation is required.
+Pass `--dry-run` with a write subcommand to preview the change without applying it. The command reads the current throughput and reports the current vs. planned mode and RU/s as JSON (and a table interactively); no write is performed and no confirmation is required. Only the `current` object includes `isReplacePending`, because the plan has not been submitted.
 
 #### Examples
 
@@ -1887,7 +1889,11 @@ Options:
 
 The default interactive report is rendered as tables. Use `--format json` for a
 machine-readable JSON object; redirecting `info` output to a file also writes JSON
-so CI and scripts can parse the result directly. When `--format table` is combined
+so CI and scripts can parse the result directly. Container JSON includes the
+observed `uniqueKeyPolicy` on data-plane and Azure Resource Manager connections.
+Each entry in `uniqueKeys` contains the `paths` of one constraint. An empty
+`uniqueKeys` array means the service reported no constraints; `uniqueKeyPolicy: null`
+means no policy could be observed from the response. When `--format table` is combined
 with redirection, the report is written to the file as a plain-text grid instead of
 the rich console layout. The `--partitions` and
 `--detailed` options issue queries against the data and therefore consume
@@ -1899,6 +1905,17 @@ multi-request commands contribute their aggregate observed charge. Azure Resourc
 Manager control-plane operations do not consume Cosmos DB request units. When
 `$sessionRequestChargeWarningThreshold` is positive, `session.requestChargeWarningThreshold` reports the
 configured warning threshold. This command is read-only.
+
+Container JSON and MCP results include a `fullTextPolicy` object, containing the
+observed `defaultLanguage` and `fullTextPaths` entries (`path` and `language`).
+This is available on both data-plane and Azure Resource Manager connections.
+An observed absent policy is represented by `fullTextPolicy: null`; a
+failed or unsupported container-metadata read returns an error, not an absent
+policy. A configured policy with no paths still returns an object with an empty
+`fullTextPaths` array.
+
+`fullTextPolicy` replaces the previous path-array shape. Consumers that iterated
+over `fullTextPolicy` directly should now use `fullTextPolicy.fullTextPaths`.
 
 ### help
 

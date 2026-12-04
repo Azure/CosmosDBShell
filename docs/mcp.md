@@ -105,6 +105,13 @@ Server-side programming commands — stored procedures (`sproc`), user-defined f
 
 Transactional batches invoked through MCP must use the one-shot `batch run` subcommand. Stateful batch subcommands (`begin`, `add`, `execute`, `cancel`, `status`, and `show`, including their aliases) are restricted to the interactive shell because MCP tool calls share no client-specific batch state.
 
+Command help and MCP tool descriptions explain whether a restricted command is
+interactive-only or can run through MCP with confirmation. For restricted
+commands, structured `help` includes `mcpConfirmable`: `false` means interactive
+only; `true` means MCP can request confirmation. Per-command help retains the
+`isRestricted` explanation, including any exceptions such as `bulk` dry runs
+without `--save`. The command list retains `mcpRestricted`.
+
 ### Destructive Command Confirmation
 
 Destructive commands (`delete`, `rm`, `rmcon`, `rmdb`) are gated behind an explicit user confirmation. When a client invokes one, the server sends the client an elicitation prompt describing the exact command line and waits for the user's answer before anything runs:
@@ -146,13 +153,19 @@ operations, can still access local files. Use only trusted MCP clients.
 
 The MCP confirmation applies even when a command is invoked with a force / no-prompt argument (for example `rmdb OldDB true`). That argument only skips the *interactive shell* prompt; it does not bypass the MCP elicitation gate.
 
+After MCP approval is validated, `rmcon` and `rmdb` run without a second terminal prompt, even on a headless server. Commands entered directly in the shell still prompt unless `force` is set or the command is a dry run.
+
 For single-item deletions, prefer `rm` with `key: "id"`, `partition-key`, and `dry-run: true` first, then repeat the call with the returned `etag` in the `etag` argument. The confirmation prompt shows the `--partition-key` and `--etag` values, and the delete only succeeds if the item still has the reviewed ETag, including when the item changes while the confirmation is pending. See [Deleting a single item safely](commands.md#deleting-a-single-item-safely).
 
 Database and container resource actions are executed through Azure Resource Manager when an ARM context is attached (Entra ID connections). MCP sessions connected with account keys, emulator credentials, or static data-plane tokens fall back to the Cosmos DB data plane for these actions.
 
+Container `info` results include the observed [`uniqueKeyPolicy`](commands.md#info) on both routes, preserving the grouping of paths into constraints. A `null` policy means it was unavailable in the response, not that the container has no constraints.
+
 On serverless accounts, `mkdb`, `mkcon`, and their `create` aliases omit throughput when neither `--scale` nor `--ru` is supplied. Explicit throughput options are rejected on serverless accounts for both ARM and data-plane connections. See [database and container creation](commands.md#mkdb).
 
 For `mkcon` and `create` with `item: "container"`, pass `full-text-policy` as a JSON object with `defaultLanguage` and `fullTextPaths`, not as a JSON-encoded string. It applies only to new containers on data-plane connections and is separate from `index_policy`. See [container creation](commands.md#mkcon) for an example and prerequisites.
+
+The `throughput` tool reports `isReplacePending` in read and write results: `true` for a pending replacement, `false` when the service reports none pending, and `null` when the status is unavailable. A successful write does not by itself confirm completion. See [throughput](commands.md#throughput).
 
 For deterministic ARM routing in multi-subscription environments, start the shell with `--connect-subscription` and `--connect-resource-group`.
 
