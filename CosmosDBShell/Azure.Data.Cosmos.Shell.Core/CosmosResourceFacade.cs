@@ -43,13 +43,13 @@ internal static class CosmosResourceFacade
         string databaseName,
         string containerName,
         IReadOnlyList<string> partitionKeyPaths,
-        string? uniqueKey,
+        IReadOnlyList<IReadOnlyList<string>>? uniqueKeys,
         string? indexPolicyJson,
         string? scale,
         int? maxRu,
         CancellationToken token)
     {
-        return For(state).CreateContainerAsync(databaseName, containerName, partitionKeyPaths, uniqueKey, indexPolicyJson, scale, maxRu, token);
+        return For(state).CreateContainerAsync(databaseName, containerName, partitionKeyPaths, uniqueKeys, indexPolicyJson, scale, maxRu, token);
     }
 
     public static Task DeleteDatabaseAsync(ConnectedState state, string databaseName, CancellationToken token)

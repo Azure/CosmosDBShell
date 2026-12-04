@@ -24,6 +24,65 @@ using NSubstitute;
 public class McpConfirmationTests
 {
     [Theory]
+    [InlineData("mkcon")]
+    [InlineData("create")]
+    public async Task ContainerCreation_OverMcp_BindsUniqueKeyPolicy(string toolName)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(10));
+        using var host = McpServer.CreateHost(new Program.CosmosShellOptions { McpPort = 0 });
+        await host.StartAsync(timeout.Token);
+        var shell = ShellInterpreter.Instance;
+        var originalState = shell.State;
+        using var cosmos = Substitute.For<CosmosClient>();
+        try
+        {
+            cosmos.Endpoint.Returns(new Uri("https://example.documents.azure.com"));
+            var database = Substitute.For<Database>();
+            cosmos.GetDatabase("db").Returns(database);
+            var databaseResponse = Substitute.For<DatabaseResponse>();
+            databaseResponse.StatusCode.Returns(HttpStatusCode.OK);
+            database.ReadAsync(Arg.Any<RequestOptions>(), Arg.Any<CancellationToken>()).Returns(databaseResponse);
+            var created = Substitute.For<ContainerResponse>();
+            created.StatusCode.Returns(HttpStatusCode.Created);
+            created.Container.Id.Returns("Items");
+            ContainerProperties? sent = null;
+            database.CreateContainerIfNotExistsAsync(
+                Arg.Do<ContainerProperties>(properties => sent = properties),
+                Arg.Any<ThroughputProperties>(), Arg.Any<RequestOptions>(), Arg.Any<CancellationToken>()).Returns(created);
+            shell.State = new DatabaseState("db", cosmos);
+
+            var address = host.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.Single();
+            var transport = new HttpClientTransport(new HttpClientTransportOptions { Endpoint = new Uri(address.TrimEnd('/') + "/") });
+            await using var client = await McpClient.CreateAsync(transport, cancellationToken: timeout.Token);
+            var args = new Dictionary<string, object?>
+            {
+                ["name"] = "Items",
+                ["partition_key"] = "/tenant",
+                ["unique_key_policy"] = """{"uniqueKeys":[{"paths":["/sku"]},{"paths":["/supplier","/externalCode"]}]}""",
+            };
+            if (toolName == "create")
+            {
+                args["item"] = "container";
+            }
+
+            var result = await client.CallToolAsync(toolName, args, cancellationToken: timeout.Token);
+
+            Assert.False(result.IsError);
+            Assert.NotNull(sent);
+            Assert.Collection(
+                sent.UniqueKeyPolicy.UniqueKeys,
+                key => Assert.Equal(["/sku"], key.Paths),
+                key => Assert.Equal(["/supplier", "/externalCode"], key.Paths));
+        }
+        finally
+        {
+            shell.State = originalState;
+            await host.StopAsync(TestContext.Current.CancellationToken);
+        }
+    }
+
+    [Theory]
     [InlineData("rmcon", "accept", null)]
     [InlineData("rmdb", "accept", null)]
     [InlineData("rmcon", "accept", "2025-11-25")]
@@ -130,7 +189,7 @@ public class McpConfirmationTests
         finally
         {
             await host.StopAsync(TestContext.Current.CancellationToken);
-            shell.State = originalState;
+                shell.State = originalState;
         }
     }
 
