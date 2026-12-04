@@ -5,6 +5,7 @@
 namespace CosmosShell.Tests.CommandTests;
 
 using System.Net;
+using System.Text;
 using System.Text.Json;
 using Azure;
 using Azure.Core;
@@ -136,16 +137,16 @@ public class FullTextPolicyReadbackTests
         metadata.Resource.Returns(JsonConvert.DeserializeObject<ContainerProperties>(resourceJson)!);
         metadata.Headers.Returns(new Headers());
         metadata.StatusCode.Returns(HttpStatusCode.OK);
+        container.ReadContainerAsync(Arg.Any<ContainerRequestOptions>(), Arg.Any<CancellationToken>()).Returns(metadata);
         if (!arm && failureStatus is int dataPlaneStatusCode)
         {
-            container.ReadContainerAsync(Arg.Any<ContainerRequestOptions>(), Arg.Any<CancellationToken>())
-                .Returns(
-                    _ => Task.FromResult(metadata),
-                    _ => Task.FromException<ContainerResponse>(new CosmosException("metadata unavailable", (HttpStatusCode)dataPlaneStatusCode, 0, "test", 0)));
+            container.ReadContainerStreamAsync(cancellationToken: Arg.Any<CancellationToken>())
+                .Returns(Task.FromException<ResponseMessage>(new CosmosException("metadata unavailable", (HttpStatusCode)dataPlaneStatusCode, 0, "test", 0)));
         }
         else
         {
-            container.ReadContainerAsync(Arg.Any<ContainerRequestOptions>(), Arg.Any<CancellationToken>()).Returns(metadata);
+            container.ReadContainerStreamAsync(cancellationToken: Arg.Any<CancellationToken>())
+                .Returns(_ => new ResponseMessage(HttpStatusCode.OK) { Content = new MemoryStream(Encoding.UTF8.GetBytes(resourceJson)) });
         }
 
         container.ReadThroughputAsync(Arg.Any<RequestOptions>(), Arg.Any<CancellationToken>())
