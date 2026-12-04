@@ -12,6 +12,32 @@ using Azure.Data.Cosmos.Shell.States;
 
 public class CreateCommandTests
 {
+    private const string UniqueKeyPolicy = """{"uniqueKeys":[{"paths":["/sku"]}]}""";
+
+    [Theory]
+    [InlineData("item", """{"id":"product"}""", UniqueKeyPolicy)]
+    [InlineData("item", """{"id":"product"}""", "")]
+    [InlineData("i", """{"id":"product"}""", UniqueKeyPolicy)]
+    [InlineData("i", """{"id":"product"}""", "")]
+    [InlineData("database", "ExampleShop", UniqueKeyPolicy)]
+    [InlineData("database", "ExampleShop", "")]
+    [InlineData("db", "ExampleShop", UniqueKeyPolicy)]
+    [InlineData("db", "ExampleShop", "")]
+    public async Task Create_NonContainerWithUniqueKeyPolicy_ThrowsUsageErrorBeforeConnecting(
+        string target, string name, string policy)
+    {
+        using var shell = ShellInterpreter.CreateInstance();
+        var parser = new StatementParser($"create {target} '{name}' --unique_key_policy='{policy}'");
+        var statement = Assert.Single(parser.ParseStatements());
+
+        var exception = await Assert.ThrowsAsync<CommandException>(
+            () => statement.RunAsync(shell, new CommandState(), TestContext.Current.CancellationToken));
+
+        Assert.True(exception.IsUsageError);
+        Assert.Equal("create", exception.Command);
+        Assert.Contains("The --unique_key_policy option is only valid for `create container`", exception.Message);
+    }
+
     [Fact]
     public async Task MkCon_PositionalPartitionKeyMissing_UsesCustomErrorMessage()
     {
