@@ -23,6 +23,66 @@ using Spectre.Console;
 [Collection(ConsoleOutputTestCollection.Name)]
 public class ResourceCreationResultTests
 {
+    private const string FullTextPolicyJson = """{"defaultLanguage":"en-US","fullTextPaths":[{"path":"/description","language":"en-US"}]}""";
+
+    [Fact]
+    public async Task FullTextPolicy_ArmRejectsBeforeAnyResourceCall()
+    {
+        using var shell = ShellInterpreter.CreateInstance();
+        var context = ConfigureArm();
+        context.Account.ClearReceivedCalls();
+        shell.State = new ConnectedState(Substitute.For<CosmosClient>(), context);
+        var command = new MakeContainerCommand { Name = "Items", PartitionKey = "/pk", Database = "db", FullTextPolicyJson = FullTextPolicyJson };
+
+        var error = await Assert.ThrowsAsync<CommandException>(() =>
+            command.ExecuteAsync(shell, new CommandState(), "mkcon", TestContext.Current.CancellationToken));
+
+        Assert.Contains("not supported on the Azure Resource Manager route", error.Message);
+        Assert.Empty(context.Account.ReceivedCalls());
+    }
+
+    [Fact]
+    public async Task FullTextPolicy_ExistingContainerRemainsExisting()
+    {
+        using var shell = ShellInterpreter.CreateInstance();
+        var client = Substitute.For<CosmosClient>();
+        ConfigureDataPlane(client, created: false);
+        shell.State = new ConnectedState(client);
+        var command = new MakeContainerCommand { Name = "Items", PartitionKey = "/pk", Database = "db", FullTextPolicyJson = FullTextPolicyJson };
+
+        var state = await command.ExecuteAsync(shell, new CommandState(), "mkcon", TestContext.Current.CancellationToken);
+
+        var result = Assert.IsType<ShellJson>(state.Result).Value;
+        Assert.False(result.GetProperty("created").GetBoolean());
+        Assert.Equal("existing", result.GetProperty("outcome").GetString());
+    }
+
+    [Fact]
+    public async Task FullTextPolicy_ServiceRejectionIsNotRetriedWithoutPolicy()
+    {
+        using var shell = ShellInterpreter.CreateInstance();
+        var client = Substitute.For<CosmosClient>();
+        ConfigureDataPlane(client, created: true);
+        var database = client.GetDatabase("db");
+        const string message = "Full-text search is not supported on this account.";
+        var error = new CosmosException(message, HttpStatusCode.BadRequest, 0, "test", 0);
+        database.CreateContainerIfNotExistsAsync(Arg.Any<ContainerProperties>(), Arg.Any<ThroughputProperties>(), Arg.Any<RequestOptions>(), Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<ContainerResponse>(error));
+        shell.State = new ConnectedState(client);
+        var command = new MakeContainerCommand { Name = "Items", PartitionKey = "/pk", Database = "db", FullTextPolicyJson = FullTextPolicyJson };
+
+        var actual = await Assert.ThrowsAsync<CosmosException>(() =>
+            command.ExecuteAsync(shell, new CommandState(), "mkcon", TestContext.Current.CancellationToken));
+
+        Assert.Contains(message, actual.Message);
+        await database.Received(1).CreateContainerIfNotExistsAsync(
+            Arg.Is<ContainerProperties>(properties => properties.FullTextPolicy != null),
+            Arg.Any<ThroughputProperties>(),
+            Arg.Any<RequestOptions>(),
+            Arg.Any<CancellationToken>());
+        await database.ReceivedWithAnyArgs(1).CreateContainerIfNotExistsAsync(default!, default(ThroughputProperties), default, TestContext.Current.CancellationToken);
+    }
+
     public static IEnumerable<object?[]> CreationCases()
     {
         foreach (var container in new[] { false, true })

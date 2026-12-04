@@ -5,6 +5,7 @@
 namespace Azure.Data.Cosmos.Shell.Core;
 
 using Azure.Data.Cosmos.Shell.States;
+using Microsoft.Azure.Cosmos;
 
 /// <summary>
 /// Resource access facade for database and container operations. Commands use this
@@ -47,9 +48,10 @@ internal static class CosmosResourceFacade
         string? indexPolicyJson,
         string? scale,
         int? maxRu,
-        CancellationToken token)
+        CancellationToken token,
+        FullTextPolicy? fullTextPolicy = null)
     {
-        return For(state).CreateContainerAsync(databaseName, containerName, partitionKeyPaths, uniqueKeys, indexPolicyJson, scale, maxRu, token);
+        return For(state).CreateContainerAsync(databaseName, containerName, partitionKeyPaths, uniqueKeys, indexPolicyJson, scale, maxRu, token, fullTextPolicy);
     }
 
     public static Task DeleteDatabaseAsync(ConnectedState state, string databaseName, CancellationToken token)
