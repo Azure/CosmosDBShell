@@ -4,6 +4,8 @@
 
 namespace Azure.Data.Cosmos.Shell.Core;
 
+using Microsoft.Azure.Cosmos;
+
 internal interface ICosmosResourceOperations
 {
     IAsyncEnumerable<string> GetDatabaseNamesAsync(CancellationToken token);
@@ -24,7 +26,8 @@ internal interface ICosmosResourceOperations
         string? indexPolicyJson,
         string? scale,
         int? maxRu,
-        CancellationToken token);
+        CancellationToken token,
+        FullTextPolicy? fullTextPolicy = null);
 
     Task DeleteDatabaseAsync(string databaseName, CancellationToken token);
 

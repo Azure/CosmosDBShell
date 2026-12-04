@@ -163,6 +163,8 @@ Container `info` results include the observed [`uniqueKeyPolicy`](commands.md#in
 
 On serverless accounts, `mkdb`, `mkcon`, and their `create` aliases omit throughput when neither `--scale` nor `--ru` is supplied. Explicit throughput options are rejected on serverless accounts for both ARM and data-plane connections. See [database and container creation](commands.md#mkdb).
 
+For `mkcon` and `create` with `item: "container"`, pass `full-text-policy` as a JSON object with `defaultLanguage` and `fullTextPaths`, not as a JSON-encoded string. It applies only to new containers on data-plane connections and is separate from `index_policy`. See [container creation](commands.md#mkcon) for an example and prerequisites.
+
 The `throughput` tool reports `isReplacePending` in read and write results: `true` for a pending replacement, `false` when the service reports none pending, and `null` when the status is unavailable. A successful write does not by itself confirm completion. See [throughput](commands.md#throughput).
 
 For deterministic ARM routing in multi-subscription environments, start the shell with `--connect-subscription` and `--connect-resource-group`.
