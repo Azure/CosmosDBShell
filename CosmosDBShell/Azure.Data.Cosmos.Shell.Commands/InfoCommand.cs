@@ -782,6 +782,9 @@ internal class InfoCommand : CosmosCommand
         mcpTable["id"] = view.ContainerName;
         mcpTable["partitionKey"] = view.PartitionKeyPaths;
         mcpTable["analyticalTTL"] = view.AnalyticalStorageTtl;
+        mcpTable["uniqueKeyPolicy"] = view.UniqueKeyPolicy is { } uniqueKeyPolicy
+            ? new { uniqueKeys = uniqueKeyPolicy.UniqueKeys.Select(key => new { paths = key.Paths }).ToArray() }
+            : null;
 
         string ttl;
         if (view.AnalyticalStorageTtl == null ||
@@ -836,6 +839,7 @@ internal class InfoCommand : CosmosCommand
             ShellInterpreter.Instance.Output.MarkupLine(ShellMessageKind.Result, Theme.FormatSectionHeader(MessageService.GetString("command-settings-fulltext-title")));
         }
 
+        mcpTable["fullTextPolicy"] = null;
         if (view.FullTextPolicy is { } fullText)
         {
             Table? fullTextTable = null;
@@ -868,7 +872,11 @@ internal class InfoCommand : CosmosCommand
                 });
             }
 
-            mcpTable["fullTextPolicy"] = mcpPaths;
+            mcpTable["fullTextPolicy"] = new Dictionary<string, object?>
+            {
+                { "defaultLanguage", fullText.DefaultLanguage },
+                { "fullTextPaths", mcpPaths },
+            };
             if (fullTextTable is not null)
             {
                 fullTextTable.HideHeaders();
