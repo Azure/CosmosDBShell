@@ -8,11 +8,15 @@ using System.Globalization;
 using System.Reflection;
 using Azure.Data.Cosmos.Shell.Commands;
 using Azure.Data.Cosmos.Shell.Core;
+#if !COSMOSDBSHELL_NO_MCP_LSP
 using Azure.Data.Cosmos.Shell.Lsp;
 using Azure.Data.Cosmos.Shell.Mcp;
+#endif
 using Azure.Data.Cosmos.Shell.Util;
 using Microsoft.Azure.Cosmos;
+#if !COSMOSDBSHELL_NO_MCP_LSP
 using Microsoft.Extensions.Hosting;
+#endif
 using Spectre.Console;
 
 internal class Program
@@ -56,6 +60,7 @@ internal class Program
         // accidentally trigger LSP mode.
         args = NormalizeArguments(args);
 
+#if !COSMOSDBSHELL_NO_MCP_LSP
         // Handle LSP mode early, before any other code can write to stdout.
         // The LSP protocol requires exclusive access to stdin/stdout. Only
         // inspect the prefix before -c / -k so that a command tail of literally
@@ -68,8 +73,9 @@ internal class Program
             await server.WaitForExit;
             return;
         }
+#endif
 
-        IHost? host = null;
+        IDisposable? host = null;
         TracingBootstrap? tracing = null;
         try
         {
@@ -218,14 +224,6 @@ internal class Program
                 }
             }
 
-            if (o.StartLspServer)
-            {
-                // Already handled above, but keep for completeness
-                var server = await LspServer.CreateLanguageServerAsync();
-                await server.WaitForExit;
-                return;
-            }
-
             if (!string.IsNullOrWhiteSpace(o.ExecuteAndQuit) && !string.IsNullOrWhiteSpace(o.ExecuteAndContinue))
             {
                 Environment.ExitCode = ShellExitCode.UsageError;
@@ -276,6 +274,29 @@ internal class Program
 
                 ShellOutput.StandardError.WriteLine(ShellMessageKind.Error, message);
             }
+
+            if (o.StartLspServer || o.LspStdio)
+            {
+#if COSMOSDBSHELL_NO_MCP_LSP
+                WriteStartupError(MessageService.GetString("error-lsp-not-included"));
+                Environment.ExitCode = ShellExitCode.UsageError;
+                return;
+#else
+                // Already handled above, but keep for completeness
+                var server = await LspServer.CreateLanguageServerAsync();
+                await server.WaitForExit;
+                return;
+#endif
+            }
+
+#if COSMOSDBSHELL_NO_MCP_LSP
+            if (o.McpPort is not null)
+            {
+                WriteStartupError(MessageService.GetString("error-mcp-not-included"));
+                Environment.ExitCode = ShellExitCode.UsageError;
+                return;
+            }
+#endif
 
             if (o.Container != null && o.Database == null)
             {
@@ -440,6 +461,7 @@ internal class Program
             // Start MCP server if requested
             Task? hostTask = null;
 
+#if !COSMOSDBSHELL_NO_MCP_LSP
             if (o.McpPort is int mcpPort)
             {
                 if (mcpPort <= 0)
@@ -460,7 +482,7 @@ internal class Program
                     return;
                 }
 
-                if (host != null)
+                if (host is IHost mcpHost)
                 {
                     ShellInterpreter.Instance.McpPort = mcpPort;
                     hostTask = Task.Run(async () =>
@@ -468,8 +490,8 @@ internal class Program
                         try
                         {
                             var token = CancellationToken.None;
-                            await host.StartAsync(token);
-                            await host.WaitForShutdownAsync(token);
+                            await mcpHost.StartAsync(token);
+                            await mcpHost.WaitForShutdownAsync(token);
                         }
                         catch (Exception ex)
                         {
@@ -479,6 +501,7 @@ internal class Program
                     });
                 }
             }
+#endif
 
             if (Console.IsInputRedirected)
             {
@@ -555,12 +578,14 @@ internal class Program
         ShellInterpreter.Instance.Output.WriteResult(heading);
     }
 
-    private static async Task StopHostAsync(IHost? host, Task? hostTask)
+    private static async Task StopHostAsync(IDisposable? host, Task? hostTask)
     {
-        if (host != null)
+#if !COSMOSDBSHELL_NO_MCP_LSP
+        if (host is IHost mcpHost)
         {
-            await host.StopAsync();
+            await mcpHost.StopAsync();
         }
+#endif
 
         if (hostTask != null)
         {
